@@ -8,7 +8,7 @@ using PcBuilder.Entities.Enums;
 namespace PcBuilder.Business.Services;
 
 /// <summary>
-/// Computes dashboard KPI counters and fetches the latest repair tickets.
+/// Computes dashboard KPI counters, status distribution for <c>ChartControl</c>, and fetches the latest repair tickets.
 /// </summary>
 public class DashboardService : IDashboardService
 {
@@ -26,15 +26,20 @@ public class DashboardService : IDashboardService
     {
         try
         {
-            var openTicketsCount = await _unitOfWork.RepairTickets.CountAsync(
-                t => t.Status != TicketStatus.Ready &&
-                     t.Status != TicketStatus.Delivered &&
-                     t.Status != TicketStatus.Cancelled,
-                cancellationToken: cancellationToken);
+            var allStatuses = await _unitOfWork.RepairTickets
+                .Query()
+                .Select(t => t.Status)
+                .ToListSafeAsync(cancellationToken);
 
-            var readyTicketsCount = await _unitOfWork.RepairTickets.CountAsync(
-                t => t.Status == TicketStatus.Ready,
-                cancellationToken: cancellationToken);
+            var countsByStatus = Enum.GetValues<TicketStatus>()
+                .ToDictionary(s => s, s => allStatuses.Count(ts => ts == s));
+
+            var openTicketsCount = allStatuses.Count(
+                s => s != TicketStatus.Ready &&
+                     s != TicketStatus.Delivered &&
+                     s != TicketStatus.Cancelled);
+
+            var readyTicketsCount = countsByStatus.GetValueOrDefault(TicketStatus.Ready, 0);
 
             var totalCustomersCount = await _unitOfWork.Customers.CountAsync(
                 cancellationToken: cancellationToken);
@@ -60,6 +65,7 @@ public class DashboardService : IDashboardService
                 ReadyTicketsCount = readyTicketsCount,
                 TotalCustomersCount = totalCustomersCount,
                 LowStockPartsCount = lowStockPartsCount,
+                TicketCountsByStatus = countsByStatus,
                 RecentTickets = recentTickets
             };
 

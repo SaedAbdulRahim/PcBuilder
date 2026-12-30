@@ -76,12 +76,21 @@ public class TicketService : ITicketService
                 .Include(t => t.Technician)
                 .Include(t => t.TicketParts)
                     .ThenInclude(tp => tp.HardwarePart)
-                .Include(t => t.StatusLogs.OrderByDescending(log => log.ChangedAt))
+                .Include(t => t.StatusLogs)
                 .FirstOrDefaultSafeAsync(t => t.Id == ticketId, cancellationToken);
 
-            return ticket is null
-                ? ServiceResult<RepairTicket>.Fail("Servis kaydı bulunamadı.")
-                : ServiceResult<RepairTicket>.Ok(ticket);
+            if (ticket is null)
+            {
+                return ServiceResult<RepairTicket>.Fail("Servis kaydı bulunamadı.");
+            }
+
+            ticket.TicketParts = ticket.TicketParts.ToList();
+            ticket.StatusLogs = ticket.StatusLogs
+                .OrderByDescending(log => log.ChangedAt)
+                .ThenByDescending(log => log.Id)
+                .ToList();
+
+            return ServiceResult<RepairTicket>.Ok(ticket);
         }
         catch (Exception ex)
         {
