@@ -1,5 +1,4 @@
 using System.IO;
-using DevExpress.LookAndFeel;
 using DevExpress.XtraEditors;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +6,7 @@ using PcBuilder.Business.Extensions;
 using PcBuilder.DataAccess.Context;
 using PcBuilder.DataAccess.Extensions;
 using PcBuilder.DataAccess.Seed;
+using PcBuilder.UI.Helpers;
 using PcBuilder.UI.Views;
 
 namespace PcBuilder.UI;
@@ -21,8 +21,9 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        // Apply modern Windows 11 WXI vector skin across all DevExpress forms and controls.
-        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+        // Apply modern Windows 11 WXI vector skin with crisp Sharpness Light palette by default.
+        WindowsFormsSettings.AllowRoundedWindowCorners = DevExpress.Utils.DefaultBoolean.True;
+        UiThemeHelper.ApplyLightPalette();
 
         var appSettingsPath = ResolveAppSettingsPath();
         if (appSettingsPath is null)
@@ -69,7 +70,7 @@ internal static class Program
         var services = new ServiceCollection();
         services.AddSingleton(configuration);
         services.AddDataAccess(configuration);
-        services.AddBusiness();
+        services.AddBusiness(configuration);
 
         // Register MainForm shell and transient views (each view uses IServiceScopeFactory per action to isolate DbContext instances).
         services.AddSingleton<MainForm>();

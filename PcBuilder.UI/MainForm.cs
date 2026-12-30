@@ -1,18 +1,20 @@
-﻿using DevExpress.XtraBars.FluentDesignSystem;
+﻿using DevExpress.XtraBars;
+using DevExpress.XtraBars.FluentDesignSystem;
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using Microsoft.Extensions.DependencyInjection;
+using PcBuilder.UI.Helpers;
 using PcBuilder.UI.Views;
 
 namespace PcBuilder.UI;
 
 public partial class MainForm : FluentDesignForm
 {
-    private const string NavDashboard = "dashboard";
-    private const string NavCustomers = "customers";
-    private const string NavTickets = "tickets";
-    private const string NavParts = "parts";
-    private const string NavBuilder = "builder";
+    private const string NavDashboardRoute = "dashboard";
+    private const string NavCustomersRoute = "customers";
+    private const string NavTicketsRoute = "tickets";
+    private const string NavPartsRoute = "parts";
+    private const string NavBuilderRoute = "builder";
 
     private readonly IServiceScopeFactory? _scopeFactory;
     private IServiceScope? _activeNavigationScope;
@@ -25,8 +27,8 @@ public partial class MainForm : FluentDesignForm
     public MainForm()
     {
         InitializeComponent();
-        ConfigureShellAppearance();
-        ConfigureNavigationMenu();
+        ApplySidebarIconsAndTypography();
+        WireShellEvents();
     }
 
     [ActivatorUtilitiesConstructor]
@@ -42,15 +44,8 @@ public partial class MainForm : FluentDesignForm
 
         if (_scopeFactory is not null && _activeView is null)
         {
-            var homeElement = accordionControl1.Elements
-                .FirstOrDefault(el => Equals(el.Tag, NavDashboard));
-
-            if (homeElement is not null)
-            {
-                accordionControl1.SelectElement(homeElement);
-            }
-
-            NavigateTo(NavDashboard);
+            accordionControl1.SelectElement(navDashboard);
+            NavigateTo(NavDashboardRoute);
         }
     }
 
@@ -60,56 +55,42 @@ public partial class MainForm : FluentDesignForm
         base.OnFormClosed(e);
     }
 
-    private void ConfigureShellAppearance()
+    private void ApplySidebarIconsAndTypography()
     {
-        Text = "PcBuilder — Teknik Servis ve Sistem Toplama Otomasyonu";
-        MinimumSize = new Size(1180, 720);
-        Size = new Size(1380, 840);
-        StartPosition = FormStartPosition.CenterScreen;
+        navGroupBrand.Appearance.Normal.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+        navGroupBrand.Appearance.Normal.Options.UseFont = true;
+        navGroupBrand.ImageOptions.SvgImage = UiThemeHelper.CreateSvgIcon("brand");
+        navGroupBrand.ImageOptions.SvgImageSize = new Size(20, 20);
+
+        ConfigureNavElementAppearance(navDashboard, "dashboard");
+        ConfigureNavElementAppearance(navCustomers, "customers");
+        ConfigureNavElementAppearance(navTickets, "tickets");
+        ConfigureNavElementAppearance(navParts, "parts");
+        ConfigureNavElementAppearance(navBuilder, "builder");
+
+        barCheckDarkMode.ImageOptions.SvgImage = UiThemeHelper.CreateSvgIcon("moon");
+        barCheckDarkMode.ImageOptions.SvgImageSize = new Size(16, 16);
     }
 
-    private void ConfigureNavigationMenu()
+    private static void ConfigureNavElementAppearance(AccordionControlElement item, string iconKey)
     {
-        accordionControl1.BeginUpdate();
-        try
-        {
-            accordionControl1.Elements.Clear();
-            accordionControl1.AllowItemSelection = true;
-
-            var dashboardItem = CreateNavItem("navDashboard", "Ana Sayfa", NavDashboard);
-            var customersItem = CreateNavItem("navCustomers", "Müşteriler & Cihazlar", NavCustomers);
-            var ticketsItem = CreateNavItem("navTickets", "Teknik Servis", NavTickets);
-            var partsItem = CreateNavItem("navParts", "Parça Stok", NavParts);
-            var builderItem = CreateNavItem("navBuilder", "PC Toplama", NavBuilder);
-
-            accordionControl1.Elements.AddRange(new[]
-            {
-                dashboardItem,
-                customersItem,
-                ticketsItem,
-                partsItem,
-                builderItem
-            });
-        }
-        finally
-        {
-            accordionControl1.EndUpdate();
-        }
-
-        accordionControl1.ElementClick += OnAccordionElementClick;
-    }
-
-    private static AccordionControlElement CreateNavItem(string name, string caption, string routeKey)
-    {
-        var item = new AccordionControlElement(ElementStyle.Item)
-        {
-            Name = name,
-            Text = caption,
-            Tag = routeKey
-        };
         item.Appearance.Normal.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
+        item.Appearance.Normal.Options.UseFont = true;
         item.Appearance.Pressed.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        return item;
+        item.Appearance.Pressed.Options.UseFont = true;
+        item.ImageOptions.SvgImage = UiThemeHelper.CreateSvgIcon(iconKey);
+        item.ImageOptions.SvgImageSize = new Size(18, 18);
+    }
+
+    private void WireShellEvents()
+    {
+        accordionControl1.ElementClick += OnAccordionElementClick;
+        barCheckDarkMode.CheckedChanged += OnDarkModeToggled;
+    }
+
+    private void OnDarkModeToggled(object sender, ItemClickEventArgs e)
+    {
+        UiThemeHelper.SetDarkMode(barCheckDarkMode.Checked);
     }
 
     private void OnAccordionElementClick(object sender, ElementClickEventArgs e)
@@ -141,11 +122,11 @@ public partial class MainForm : FluentDesignForm
         {
             nextView = routeKey switch
             {
-                NavDashboard => nextScope.ServiceProvider.GetRequiredService<DashboardView>(),
-                NavCustomers => nextScope.ServiceProvider.GetRequiredService<CustomersView>(),
-                NavTickets => nextScope.ServiceProvider.GetRequiredService<RepairTicketsView>(),
-                NavParts => nextScope.ServiceProvider.GetRequiredService<PartsInventoryView>(),
-                NavBuilder => nextScope.ServiceProvider.GetRequiredService<PcBuilderView>(),
+                NavDashboardRoute => nextScope.ServiceProvider.GetRequiredService<DashboardView>(),
+                NavCustomersRoute => nextScope.ServiceProvider.GetRequiredService<CustomersView>(),
+                NavTicketsRoute => nextScope.ServiceProvider.GetRequiredService<RepairTicketsView>(),
+                NavPartsRoute => nextScope.ServiceProvider.GetRequiredService<PartsInventoryView>(),
+                NavBuilderRoute => nextScope.ServiceProvider.GetRequiredService<PcBuilderView>(),
                 _ => nextScope.ServiceProvider.GetRequiredService<DashboardView>()
             };
         }
