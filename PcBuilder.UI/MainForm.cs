@@ -144,8 +144,8 @@ public partial class MainForm : FluentDesignForm
                 NavDashboard => nextScope.ServiceProvider.GetRequiredService<DashboardView>(),
                 NavCustomers => nextScope.ServiceProvider.GetRequiredService<CustomersView>(),
                 NavTickets => nextScope.ServiceProvider.GetRequiredService<RepairTicketsView>(),
-                NavParts => new PlaceholderView("Parça Stok ve Envanter Yönetimi", "Faz 6'da eklenecek"),
-                NavBuilder => new PlaceholderView("PC Sistem Toplama Sihirbazı", "Faz 6'da eklenecek"),
+                NavParts => nextScope.ServiceProvider.GetRequiredService<PartsInventoryView>(),
+                NavBuilder => nextScope.ServiceProvider.GetRequiredService<PcBuilderView>(),
                 _ => nextScope.ServiceProvider.GetRequiredService<DashboardView>()
             };
         }

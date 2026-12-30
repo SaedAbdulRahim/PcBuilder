@@ -76,6 +76,8 @@ internal static class Program
         services.AddTransient<DashboardView>();
         services.AddTransient<CustomersView>();
         services.AddTransient<RepairTicketsView>();
+        services.AddTransient<PartsInventoryView>();
+        services.AddTransient<PcBuilderView>();
 
         using var serviceProvider = services.BuildServiceProvider();
 
