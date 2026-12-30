@@ -7,6 +7,7 @@ using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using Microsoft.Extensions.DependencyInjection;
+using PcBuilder.Business.AI;
 using PcBuilder.Business.Compatibility;
 using PcBuilder.Business.Services.Interfaces;
 using PcBuilder.Entities.Entities;
@@ -19,7 +20,8 @@ namespace PcBuilder.UI.Views;
 
 /// <summary>
 /// PC system configurator view with 7 category dropdowns, instantaneous TL total &amp; Strategy Pattern
-/// compatibility evaluation (<see cref="ICompatibilityChecker"/>), and a saved builds management tab.
+/// compatibility evaluation (<see cref="ICompatibilityChecker"/>), AI build advisor integration,
+/// and a saved builds management tab with WXI visual polish.
 /// </summary>
 public sealed class PcBuilderView : XtraUserControl
 {
@@ -47,7 +49,7 @@ public sealed class PcBuilderView : XtraUserControl
     private readonly SimpleButton _btnClearSelection;
     private readonly SimpleButton _btnSaveBuild;
     private readonly SimpleButton _btnReloadCatalog;
-    private readonly SimpleButton _btnAiSuggestPlaceholder;
+    private readonly SimpleButton _btnAiSuggest;
 
     private readonly LabelControl _lblSelectedCount;
     private readonly LabelControl _lblTotalPrice;
@@ -68,13 +70,21 @@ public sealed class PcBuilderView : XtraUserControl
     private List<HardwarePart> _inStockCatalog = new();
     private List<SystemBuild> _savedBuilds = new();
     private bool _suppressSelectionEvents;
+    private bool _suppressSavedBuildFocusEvents;
     private bool _isBusy;
+    private bool _isAiGeneratedSelection;
+    private string? _lastAiBuildTitleSuggestion;
+    private string? _lastAiExplanationNote;
 
     public PcBuilderView(IServiceScopeFactory scopeFactory)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
 
-        Padding = new Padding(14);
+        Padding = new Padding(16);
+
+        var pageHeader = UiThemeHelper.CreatePageHeader(
+            "PC Sistem Toplama Sihirbazı",
+            "Canlı donanım uyumluluk motoru (Strategy Pattern) ve yapay zeka destekli bütçe optimizasyonu");
 
         _tabs = new XtraTabControl { Dock = DockStyle.Fill };
         _tabBuildNew = new XtraTabPage { Text = "Yeni Sistem Topla", Padding = new Padding(8) };
@@ -97,7 +107,6 @@ public sealed class PcBuilderView : XtraUserControl
             }
         };
 
-        // Left: 7 Component Pickers + Action Buttons
         var grpPickers = new GroupControl
         {
             Text = "Donanım Bileşenleri Seçimi (Stoktaki Parçalar)",
@@ -149,48 +158,50 @@ public sealed class PcBuilderView : XtraUserControl
             Padding = new Padding(0, 12, 0, 0)
         };
 
+        _btnSaveBuild = new SimpleButton
+        {
+            Text = "Sistemi Kaydet",
+            Width = 132,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        UiThemeHelper.StylePrimaryButton(_btnSaveBuild);
+        _btnSaveBuild.Click += async (_, _) => await SaveCurrentBuildAsync();
+
+        _btnAiSuggest = new SimpleButton
+        {
+            Text = "AI Sistem Önerisi",
+            Width = 156,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0),
+            ToolTip = "Hedef bütçe ve kullanım amacına göre stoktaki parçalardan uyumlu sistem önerisi oluşturur."
+        };
+        UiThemeHelper.StyleAiButton(_btnAiSuggest);
+        _btnAiSuggest.Click += async (_, _) => await OpenAiBuildAdvisorAsync();
+
         _btnClearSelection = new SimpleButton
         {
             Text = "Temizle",
-            Width = 96,
+            Width = 94,
             Height = 34,
             Margin = new Padding(0, 0, 8, 0)
         };
         _btnClearSelection.Click += (_, _) => ClearAllPickers();
 
-        _btnSaveBuild = new SimpleButton
-        {
-            Text = "Sistemi Kaydet",
-            Width = 128,
-            Height = 34,
-            Margin = new Padding(0, 0, 8, 0)
-        };
-        _btnSaveBuild.Click += async (_, _) => await SaveCurrentBuildAsync();
-
         _btnReloadCatalog = new SimpleButton
         {
             Text = "Stok Yenile",
             Width = 102,
-            Height = 34,
-            Margin = new Padding(0, 0, 8, 0)
+            Height = 34
         };
         _btnReloadCatalog.Click += async (_, _) => await LoadCatalogAsync(preserveSelections: true);
 
-        _btnAiSuggestPlaceholder = new SimpleButton
-        {
-            Text = "AI Sistem Önerisi (Faz 7)",
-            Width = 190,
-            Height = 34,
-            Enabled = false,
-            ToolTip = "Faz 7'de Gemini yapay zeka destekli bütçe/kullanım amacı sistem önerisi eklenecektir."
-        };
-
         actionsFlow.Controls.AddRange(new Control[]
         {
-            _btnClearSelection,
             _btnSaveBuild,
-            _btnReloadCatalog,
-            _btnAiSuggestPlaceholder
+            _btnAiSuggest,
+            _btnClearSelection,
+            _btnReloadCatalog
         });
 
         grpPickers.Controls.Add(actionsFlow);
@@ -207,7 +218,7 @@ public sealed class PcBuilderView : XtraUserControl
         var priceCard = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 88,
+            Height = 90,
             BorderStyle = BorderStyles.Simple,
             Padding = new Padding(14, 10, 14, 10)
         };
@@ -238,7 +249,7 @@ public sealed class PcBuilderView : XtraUserControl
             Dock = DockStyle.Top,
             Height = 54,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(12, 6, 12, 6)
+            Padding = new Padding(14, 6, 14, 6)
         };
         _compatibilityBanner.Appearance.Options.UseBackColor = true;
 
@@ -259,7 +270,7 @@ public sealed class PcBuilderView : XtraUserControl
         _gridIssues = new GridControl { Dock = DockStyle.Fill };
         _viewIssues = new GridView(_gridIssues);
         _gridIssues.MainView = _viewIssues;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewIssues);
+        UiThemeHelper.ApplyModernGridStyle(_viewIssues, columnAutoWidth: true);
         _viewIssues.OptionsView.RowAutoHeight = true;
         ConfigureCompatibilityIssueColumns();
 
@@ -279,7 +290,7 @@ public sealed class PcBuilderView : XtraUserControl
         var savedToolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 44,
+            Height = 46,
             FlowDirection = FlowDirection.LeftToRight,
             Padding = new Padding(2, 4, 2, 6)
         };
@@ -287,17 +298,18 @@ public sealed class PcBuilderView : XtraUserControl
         _btnDeleteSavedBuild = new SimpleButton
         {
             Text = "Sil",
-            Width = 88,
-            Height = 32,
+            Width = 90,
+            Height = 34,
             Margin = new Padding(0, 0, 8, 0)
         };
+        UiThemeHelper.StyleDangerButton(_btnDeleteSavedBuild);
         _btnDeleteSavedBuild.Click += async (_, _) => await DeleteSelectedBuildAsync();
 
         _btnRefreshSavedBuilds = new SimpleButton
         {
             Text = "Yenile",
-            Width = 92,
-            Height = 32
+            Width = 96,
+            Height = 34
         };
         _btnRefreshSavedBuilds.Click += async (_, _) => await LoadSavedBuildsAsync();
 
@@ -308,7 +320,7 @@ public sealed class PcBuilderView : XtraUserControl
         {
             Dock = DockStyle.Fill,
             Horizontal = false,
-            SplitterPosition = 320
+            SplitterPosition = 310
         };
         savedSplit.SizeChanged += (_, _) =>
         {
@@ -322,13 +334,13 @@ public sealed class PcBuilderView : XtraUserControl
         {
             Text = "Kayıtlı PC Sistemleri",
             Dock = DockStyle.Fill,
-            Padding = new Padding(6)
+            Padding = new Padding(8)
         };
 
         _gridSavedBuilds = new GridControl { Dock = DockStyle.Fill };
         _viewSavedBuilds = new GridView(_gridSavedBuilds);
         _gridSavedBuilds.MainView = _viewSavedBuilds;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewSavedBuilds, showAutoFilterRow: true);
+        UiThemeHelper.ApplyModernGridStyle(_viewSavedBuilds, showAutoFilterRow: true);
         ConfigureSavedBuildsColumns();
         _viewSavedBuilds.FocusedRowObjectChanged += OnSelectedSavedBuildChanged;
         grpSavedBuilds.Controls.Add(_gridSavedBuilds);
@@ -337,13 +349,13 @@ public sealed class PcBuilderView : XtraUserControl
         {
             Text = "Seçili Sistemin Bileşenleri",
             Dock = DockStyle.Fill,
-            Padding = new Padding(6)
+            Padding = new Padding(8)
         };
 
         _gridSavedBuildItems = new GridControl { Dock = DockStyle.Fill };
         _viewSavedBuildItems = new GridView(_gridSavedBuildItems);
         _gridSavedBuildItems.MainView = _viewSavedBuildItems;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewSavedBuildItems);
+        UiThemeHelper.ApplyModernGridStyle(_viewSavedBuildItems);
         ConfigureSavedBuildItemsColumns();
         _grpSavedBuildItems.Controls.Add(_gridSavedBuildItems);
 
@@ -355,7 +367,20 @@ public sealed class PcBuilderView : XtraUserControl
 
         _tabs.TabPages.Add(_tabBuildNew);
         _tabs.TabPages.Add(_tabSavedBuilds);
+
         Controls.Add(_tabs);
+        Controls.Add(pageHeader);
+
+        UiThemeHelper.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            UiThemeHelper.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -363,6 +388,16 @@ public sealed class PcBuilderView : XtraUserControl
         base.OnLoad(e);
         await LoadCatalogAsync(preserveSelections: false);
         await LoadSavedBuildsAsync();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!IsDisposed)
+        {
+            ApplyIssueFormatRulesForCurrentTheme();
+            EvaluateCurrentSelection();
+            _viewIssues.RefreshData();
+        }
     }
 
     private static LookUpEdit CreateCategoryLookUpEdit()
@@ -383,9 +418,7 @@ public sealed class PcBuilderView : XtraUserControl
         lookup.Properties.Columns.Add(new LookUpColumnInfo(nameof(PartPickerOption.Name), "Model / Ad", 190));
         lookup.Properties.Columns.Add(new LookUpColumnInfo(nameof(PartPickerOption.SpecSummary), "Özellikler", 215));
         lookup.Properties.Columns.Add(new LookUpColumnInfo(nameof(PartPickerOption.StockText), "Stok", 60));
-
-        var colPrice = new LookUpColumnInfo(nameof(PartPickerOption.PriceText), "Fiyat (TL)", 110);
-        lookup.Properties.Columns.Add(colPrice);
+        lookup.Properties.Columns.Add(new LookUpColumnInfo(nameof(PartPickerOption.PriceText), "Fiyat (TL)", 110));
 
         return lookup;
     }
@@ -393,21 +426,33 @@ public sealed class PcBuilderView : XtraUserControl
     private void ConfigureCompatibilityIssueColumns()
     {
         _viewIssues.Columns.Clear();
-        _viewIssues.FormatRules.Clear();
 
-        var colSeverity = AddColumn(_viewIssues, nameof(IssueRow.SeverityText), "Durum", 85);
-        AddColumn(_viewIssues, nameof(IssueRow.RuleTitle), "Kontrol Kuralı", 145);
-        var colMessage = AddColumn(_viewIssues, nameof(IssueRow.Message), "Uyumluluk Açıklaması", 340);
+        AddColumn(_viewIssues, nameof(IssueRow.SeverityText), "Durum", 85);
+        AddColumn(_viewIssues, nameof(IssueRow.RuleTitle), "Kontrol Kuralı", 150);
+        var colMessage = AddColumn(_viewIssues, nameof(IssueRow.Message), "Uyumluluk Açıklaması", 330);
         colMessage.ColumnEdit = new DevExpress.XtraEditors.Repository.RepositoryItemMemoEdit();
 
-        // Highlight Error rows in soft red
+        ApplyIssueFormatRulesForCurrentTheme();
+    }
+
+    private void ApplyIssueFormatRulesForCurrentTheme()
+    {
+        _viewIssues.FormatRules.Clear();
+        var colSeverity = _viewIssues.Columns[nameof(IssueRow.SeverityText)];
+        if (colSeverity is null)
+        {
+            return;
+        }
+
+        var dark = UiThemeHelper.IsDarkMode;
+
         var errorCondition = new FormatConditionRuleValue
         {
             Condition = FormatCondition.Equal,
             Value1 = "Hata"
         };
-        errorCondition.Appearance.BackColor = Color.FromArgb(254, 226, 226);
-        errorCondition.Appearance.ForeColor = Color.FromArgb(153, 27, 27);
+        errorCondition.Appearance.BackColor = dark ? Color.FromArgb(127, 29, 29) : Color.FromArgb(254, 226, 226);
+        errorCondition.Appearance.ForeColor = dark ? Color.FromArgb(254, 202, 202) : Color.FromArgb(153, 27, 27);
         errorCondition.Appearance.Options.UseBackColor = true;
         errorCondition.Appearance.Options.UseForeColor = true;
 
@@ -420,14 +465,13 @@ public sealed class PcBuilderView : XtraUserControl
             Enabled = true
         });
 
-        // Highlight Warning rows in soft amber
         var warningCondition = new FormatConditionRuleValue
         {
             Condition = FormatCondition.Equal,
             Value1 = "Uyarı"
         };
-        warningCondition.Appearance.BackColor = Color.FromArgb(254, 243, 199);
-        warningCondition.Appearance.ForeColor = Color.FromArgb(146, 64, 14);
+        warningCondition.Appearance.BackColor = dark ? Color.FromArgb(120, 53, 15) : Color.FromArgb(254, 243, 199);
+        warningCondition.Appearance.ForeColor = dark ? Color.FromArgb(253, 230, 138) : Color.FromArgb(146, 64, 14);
         warningCondition.Appearance.Options.UseBackColor = true;
         warningCondition.Appearance.Options.UseForeColor = true;
 
@@ -445,18 +489,18 @@ public sealed class PcBuilderView : XtraUserControl
     {
         _viewSavedBuilds.Columns.Clear();
 
-        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.Id), "No", 60);
-        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.BuildName), "Sistem Adı", 240);
-        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.CustomerName), "Müşteri", 165);
+        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.Id), "No", 65);
+        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.BuildName), "Sistem Adı", 230);
+        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.CustomerName), "Müşteri", 170);
 
-        var colTotal = AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.TotalPrice), "Toplam Tutar (TL)", 135);
+        var colTotal = AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.TotalPrice), "Toplam Tutar (TL)", 145);
         colTotal.DisplayFormat.FormatType = FormatType.Numeric;
         colTotal.DisplayFormat.FormatString = "N2";
 
-        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.IsAiText), "AI Önerisi mi?", 110);
+        AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.IsAiText), "AI Önerisi mi?", 125);
         AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.Notes), "Notlar", 250);
 
-        var colDate = AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.CreatedAtLocal), "Tarih", 130);
+        var colDate = AddColumn(_viewSavedBuilds, nameof(SavedBuildRow.CreatedAtLocal), "Tarih", 140);
         colDate.DisplayFormat.FormatType = FormatType.DateTime;
         colDate.DisplayFormat.FormatString = "dd.MM.yyyy HH:mm";
     }
@@ -465,25 +509,26 @@ public sealed class PcBuilderView : XtraUserControl
     {
         _viewSavedBuildItems.Columns.Clear();
 
-        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.CategoryText), "Kategori", 135);
-        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.Brand), "Marka", 115);
+        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.CategoryText), "Kategori", 140);
+        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.Brand), "Marka", 120);
         AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.PartName), "Model/Ad", 220);
         AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.SpecSummary), "Özellikler", 230);
-        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.Quantity), "Adet", 65);
+        AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.Quantity), "Adet", 75);
 
-        var colUnit = AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.UnitPrice), "Birim Fiyat (TL)", 125);
+        var colUnit = AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.UnitPrice), "Birim Fiyat (TL)", 135);
         colUnit.DisplayFormat.FormatType = FormatType.Numeric;
         colUnit.DisplayFormat.FormatString = "N2";
 
-        var colLine = AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.LineTotal), "Toplam (TL)", 125);
+        var colLine = AddColumn(_viewSavedBuildItems, nameof(SavedBuildItemRow.LineTotal), "Toplam (TL)", 135);
         colLine.DisplayFormat.FormatType = FormatType.Numeric;
         colLine.DisplayFormat.FormatString = "N2";
     }
 
-    private static GridColumn AddColumn(GridView view, string fieldName, string caption, int width)
+    private static GridColumn AddColumn(GridView view, string fieldName, string caption, int minWidth)
     {
         var col = view.Columns.AddVisible(fieldName, caption);
-        col.Width = width;
+        col.MinWidth = minWidth;
+        col.Width = minWidth;
         return col;
     }
 
@@ -608,6 +653,10 @@ public sealed class PcBuilderView : XtraUserControl
 
     private void ClearAllPickers()
     {
+        _isAiGeneratedSelection = false;
+        _lastAiBuildTitleSuggestion = null;
+        _lastAiExplanationNote = null;
+
         _suppressSelectionEvents = true;
         try
         {
@@ -624,9 +673,74 @@ public sealed class PcBuilderView : XtraUserControl
         EvaluateCurrentSelection();
     }
 
+    private async Task OpenAiBuildAdvisorAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        if (_inStockCatalog.Count == 0)
+        {
+            await LoadCatalogAsync(preserveSelections: false);
+        }
+
+        if (_inStockCatalog.Count == 0)
+        {
+            UiDisplayHelper.ShowWarning(this, "Öneri oluşturmak için stokta donanım parçası bulunamadı.");
+            return;
+        }
+
+        using var dialog = new AiBuildAdvisorDialog(
+            _inStockCatalog,
+            async (budgetTl, useCase) =>
+            {
+                await using var aiScope = _scopeFactory.CreateAsyncScope();
+                var aiService = aiScope.ServiceProvider.GetRequiredService<IAiService>();
+                return await aiService.RecommendBuildAsync(budgetTl, useCase, _inStockCatalog);
+            });
+
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.ResultRecommendation is null)
+        {
+            return;
+        }
+
+        var rec = dialog.ResultRecommendation;
+
+        _suppressSelectionEvents = true;
+        try
+        {
+            foreach (var (category, picker) in _categoryPickers)
+            {
+                if (rec.SelectedPartIds.TryGetValue(category, out var partId) &&
+                    _inStockCatalog.Any(p => p.Id == partId && p.Category == category))
+                {
+                    picker.EditValue = partId;
+                }
+                else
+                {
+                    picker.EditValue = EmptyPartSelectionId;
+                }
+            }
+        }
+        finally
+        {
+            _suppressSelectionEvents = false;
+        }
+
+        _isAiGeneratedSelection = true;
+        _lastAiBuildTitleSuggestion = $"AI {dialog.SelectedUseCase} Sistemi ({dialog.SelectedBudgetTl:N0} ₺)";
+        _lastAiExplanationNote = rec.IsOfflineFallback && !string.IsNullOrWhiteSpace(rec.StatusNoticeTr)
+            ? $"{rec.ExplanationTr} [{rec.StatusNoticeTr}]"
+            : rec.ExplanationTr;
+
+        EvaluateCurrentSelection();
+    }
+
     private CompatibilityResult EvaluateCurrentSelection()
     {
         var selectedParts = GetCurrentlySelectedParts();
+        var dark = UiThemeHelper.IsDarkMode;
 
         using var scope = _scopeFactory.CreateScope();
         var buildService = scope.ServiceProvider.GetRequiredService<IBuildService>();
@@ -641,32 +755,32 @@ public sealed class PcBuilderView : XtraUserControl
         if (selectedParts.Count == 0)
         {
             SetBannerStyle(
-                Color.FromArgb(241, 245, 249),
-                Color.FromArgb(51, 65, 85),
+                dark ? Color.FromArgb(51, 65, 85) : Color.FromArgb(241, 245, 249),
+                dark ? Color.FromArgb(226, 232, 240) : Color.FromArgb(51, 65, 85),
                 "Uyumluluk analizi için sol taraftan donanım bileşenlerini seçin.");
         }
         else if (!compatibility.IsCompatible)
         {
             var errorCount = compatibility.Errors.Count();
             SetBannerStyle(
-                Color.FromArgb(254, 226, 226),
-                Color.FromArgb(153, 27, 27),
-                $"✖ Donanım Uyumsuzluğu Tespit Edildi! ({errorCount} Hata) — Aşağıdaki detayları inceleyin.");
+                dark ? Color.FromArgb(127, 29, 29) : Color.FromArgb(254, 226, 226),
+                dark ? Color.FromArgb(254, 202, 202) : Color.FromArgb(153, 27, 27),
+                $"Donanım Uyumsuzluğu Tespit Edildi! ({errorCount} Hata) — Aşağıdaki detayları inceleyin.");
         }
         else if (compatibility.HasWarnings)
         {
             var warnCount = compatibility.Warnings.Count();
             SetBannerStyle(
-                Color.FromArgb(254, 243, 199),
-                Color.FromArgb(146, 64, 14),
-                $"⚠ Sistem uyumlu ancak {warnCount} uyarı mevcut.");
+                dark ? Color.FromArgb(120, 53, 15) : Color.FromArgb(254, 243, 199),
+                dark ? Color.FromArgb(253, 230, 138) : Color.FromArgb(146, 64, 14),
+                $"Sistem uyumlu ancak {warnCount} uyarı mevcut.");
         }
         else
         {
             SetBannerStyle(
-                Color.FromArgb(220, 252, 231),
-                Color.FromArgb(22, 101, 52),
-                "✔ Seçilen tüm donanım bileşenleri birbiriyle tam uyumlu!");
+                dark ? Color.FromArgb(20, 83, 45) : Color.FromArgb(220, 252, 231),
+                dark ? Color.FromArgb(187, 247, 208) : Color.FromArgb(22, 101, 52),
+                "Seçilen tüm donanım bileşenleri birbiriyle tam uyumlu!");
         }
 
         var issueRows = compatibility.Issues
@@ -738,7 +852,12 @@ public sealed class PcBuilderView : XtraUserControl
                 : new List<Customer>();
         }
 
-        using var dialog = new BuildSaveDialog(customers, selectedParts.Count, totalTl);
+        using var dialog = new BuildSaveDialog(
+            customers,
+            selectedParts.Count,
+            totalTl,
+            defaultBuildName: _isAiGeneratedSelection ? _lastAiBuildTitleSuggestion : null,
+            defaultNotes: _isAiGeneratedSelection ? _lastAiExplanationNote : null);
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -751,7 +870,7 @@ public sealed class PcBuilderView : XtraUserControl
             dialog.BuildName,
             selectedParts,
             dialog.SelectedCustomerId,
-            isAiGenerated: false,
+            isAiGenerated: _isAiGeneratedSelection,
             notes: dialog.Notes);
 
         if (!saveResult.IsSuccess || saveResult.Data is null)
@@ -787,7 +906,7 @@ public sealed class PcBuilderView : XtraUserControl
             var buildService = scope.ServiceProvider.GetRequiredService<IBuildService>();
 
             var result = await buildService.GetAllBuildsAsync();
-            if (IsDisposed)
+            if (IsDisposed || !IsHandleCreated)
             {
                 return;
             }
@@ -798,7 +917,7 @@ public sealed class PcBuilderView : XtraUserControl
                 return;
             }
 
-            _savedBuilds = result.Data;
+            _savedBuilds = result.Data.ToList();
 
             var rows = _savedBuilds
                 .Select(b => new SavedBuildRow
@@ -814,15 +933,34 @@ public sealed class PcBuilderView : XtraUserControl
                 .ToList();
 
             _tabSavedBuilds.Text = $"Kayıtlı Sistemler ({rows.Count})";
-            _gridSavedBuilds.DataSource = rows;
 
-            if (previousId.HasValue)
+            _suppressSavedBuildFocusEvents = true;
+            _viewSavedBuilds.BeginDataUpdate();
+            try
             {
-                var handle = _viewSavedBuilds.LocateByValue(nameof(SavedBuildRow.Id), previousId.Value);
-                if (handle >= 0)
+                _gridSavedBuilds.DataSource = rows;
+            }
+            finally
+            {
+                _viewSavedBuilds.EndDataUpdate();
+            }
+
+            try
+            {
+                UiThemeHelper.AutoFitGridColumns(_viewSavedBuilds);
+
+                if (previousId.HasValue)
                 {
-                    _viewSavedBuilds.FocusedRowHandle = handle;
+                    var handle = _viewSavedBuilds.LocateByValue(nameof(SavedBuildRow.Id), previousId.Value);
+                    if (handle >= 0)
+                    {
+                        _viewSavedBuilds.FocusedRowHandle = handle;
+                    }
                 }
+            }
+            finally
+            {
+                _suppressSavedBuildFocusEvents = false;
             }
 
             BindSelectedSavedBuildItems();
@@ -856,22 +994,42 @@ public sealed class PcBuilderView : XtraUserControl
 
     private void OnSelectedSavedBuildChanged(object sender, FocusedRowObjectChangedEventArgs e)
     {
+        if (_suppressSavedBuildFocusEvents)
+        {
+            return;
+        }
+
         BindSelectedSavedBuildItems();
     }
 
     private void BindSelectedSavedBuildItems()
     {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
         var selected = GetFocusedSavedBuild();
         if (selected is null)
         {
             _grpSavedBuildItems.Text = "Seçili Sistemin Bileşenleri";
-            _gridSavedBuildItems.DataSource = Array.Empty<SavedBuildItemRow>();
+            _viewSavedBuildItems.BeginDataUpdate();
+            try
+            {
+                _gridSavedBuildItems.DataSource = Array.Empty<SavedBuildItemRow>();
+            }
+            finally
+            {
+                _viewSavedBuildItems.EndDataUpdate();
+            }
+
             return;
         }
 
         _grpSavedBuildItems.Text = $"Seçili Sistemin Bileşenleri — {selected.BuildName} ({selected.TotalPrice:N2} ₺)";
 
-        var items = selected.BuildItems
+        var buildItemsSnapshot = (selected.BuildItems ?? Array.Empty<BuildItem>()).ToList();
+        var items = buildItemsSnapshot
             .Where(bi => bi.IsActive)
             .OrderBy(bi => bi.HardwarePart?.Category ?? PartCategory.Cpu)
             .Select(bi => new SavedBuildItemRow
@@ -888,7 +1046,17 @@ public sealed class PcBuilderView : XtraUserControl
             })
             .ToList();
 
-        _gridSavedBuildItems.DataSource = items;
+        _viewSavedBuildItems.BeginDataUpdate();
+        try
+        {
+            _gridSavedBuildItems.DataSource = items;
+        }
+        finally
+        {
+            _viewSavedBuildItems.EndDataUpdate();
+        }
+
+        UiThemeHelper.AutoFitGridColumns(_viewSavedBuildItems);
     }
 
     private async Task DeleteSelectedBuildAsync()

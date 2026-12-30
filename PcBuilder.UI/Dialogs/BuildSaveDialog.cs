@@ -19,7 +19,12 @@ public sealed class BuildSaveDialog : XtraForm
     public int? SelectedCustomerId { get; private set; }
     public string? Notes { get; private set; }
 
-    public BuildSaveDialog(IReadOnlyList<Customer> customers, int partCount, decimal totalPrice)
+    public BuildSaveDialog(
+        IReadOnlyList<Customer> customers,
+        int partCount,
+        decimal totalPrice,
+        string? defaultBuildName = null,
+        string? defaultNotes = null)
     {
         ArgumentNullException.ThrowIfNull(customers);
 
@@ -56,6 +61,10 @@ public sealed class BuildSaveDialog : XtraForm
 
         _txtBuildName.Dock = DockStyle.Fill;
         _txtBuildName.Properties.NullValuePrompt = "Örn: 2K AM5 Oyuncu Sistemi";
+        if (!string.IsNullOrWhiteSpace(defaultBuildName))
+        {
+            _txtBuildName.Text = defaultBuildName;
+        }
 
         var customerOptions = new List<CustomerOption>
         {
@@ -74,6 +83,10 @@ public sealed class BuildSaveDialog : XtraForm
 
         _txtNotes.Dock = DockStyle.Fill;
         _txtNotes.Properties.NullValuePrompt = "İsteğe bağlı sistem açıklaması veya kullanım amacı notu...";
+        if (!string.IsNullOrWhiteSpace(defaultNotes))
+        {
+            _txtNotes.Text = defaultNotes;
+        }
 
         layout.Controls.Add(lblSummary, 0, 0);
         layout.SetColumnSpan(lblSummary, 2);

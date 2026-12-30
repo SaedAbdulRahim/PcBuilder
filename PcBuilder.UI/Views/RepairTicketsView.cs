@@ -5,8 +5,10 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraReports.UI;
 using DevExpress.XtraTab;
 using Microsoft.Extensions.DependencyInjection;
+using PcBuilder.Business.AI;
 using PcBuilder.Business.Common;
 using PcBuilder.Business.Services;
 using PcBuilder.Business.Services.Interfaces;
@@ -14,12 +16,14 @@ using PcBuilder.Entities.Entities;
 using PcBuilder.Entities.Enums;
 using PcBuilder.UI.Dialogs;
 using PcBuilder.UI.Helpers;
+using PcBuilder.UI.Reports;
 
 namespace PcBuilder.UI.Views;
 
 /// <summary>
 /// Technical service repair tickets management view featuring status filtering, state-machine status updates,
-/// atomic inventory part attachment/removal, and tabbed parts + status audit history details.
+/// atomic inventory part attachment/removal, AI fault triage, AI customer SMS/WhatsApp draft generation,
+/// printable <see cref="ServiceReceiptReport"/> (<c>XtraReport</c>), and tabbed parts + status audit history.
 /// </summary>
 public sealed class RepairTicketsView : XtraUserControl
 {
@@ -32,6 +36,9 @@ public sealed class RepairTicketsView : XtraUserControl
     private readonly SimpleButton _btnUpdateStatus;
     private readonly SimpleButton _btnAddPart;
     private readonly SimpleButton _btnRemovePart;
+    private readonly SimpleButton _btnAiTriage;
+    private readonly SimpleButton _btnCustomerMessage;
+    private readonly SimpleButton _btnPrintReceipt;
     private readonly SimpleButton _btnRefresh;
 
     private readonly SplitContainerControl _mainSplit;
@@ -49,19 +56,25 @@ public sealed class RepairTicketsView : XtraUserControl
     private List<RepairTicket> _tickets = new();
     private bool _isBusy;
     private bool _suppressFilterEvent;
+    private bool _suppressFocusedRowEvents;
     private int _detailLoadVersion;
+    private CancellationTokenSource? _detailLoadCts;
 
     public RepairTicketsView(IServiceScopeFactory scopeFactory)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
 
-        Padding = new Padding(14);
+        Padding = new Padding(16);
+
+        var pageHeader = UiThemeHelper.CreatePageHeader(
+            "Teknik Servis Yönetimi",
+            "Arıza kayıtları, durum iş akışı, parça stok düşümü, AI ön teşhis, müşteri mesajı ve servis fişi");
 
         // Top Filter & Action Toolbar
         var toolbarPanel = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = 50,
             BorderStyle = BorderStyles.NoBorder
         };
 
@@ -70,32 +83,46 @@ public sealed class RepairTicketsView : XtraUserControl
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Padding = new Padding(2, 6, 2, 6)
+            Padding = new Padding(0, 6, 0, 6)
         };
 
         var lblFilter = new LabelControl
         {
-            Text = "Durum Filtresi:",
-            Margin = new Padding(2, 8, 6, 0)
+            Text = "Durum:",
+            Margin = new Padding(2, 9, 6, 0)
         };
 
         _lkpStatusFilter = new LookUpEdit
         {
-            Width = 195,
-            Margin = new Padding(0, 2, 16, 0)
+            Width = 175,
+            Margin = new Padding(0, 3, 12, 0)
         };
         ConfigureStatusFilterDropdown();
 
         _btnNewTicket = CreateToolbarButton("Yeni Servis Kaydı", 136);
-        _btnUpdateStatus = CreateToolbarButton("Durum Güncelle", 124);
-        _btnAddPart = CreateToolbarButton("Parça Ekle", 104);
-        _btnRemovePart = CreateToolbarButton("Parça Çıkar", 106);
-        _btnRefresh = CreateToolbarButton("Yenile", 88);
+        UiThemeHelper.StylePrimaryButton(_btnNewTicket);
+
+        _btnUpdateStatus = CreateToolbarButton("Durum Güncelle", 122);
+        _btnAddPart = CreateToolbarButton("Parça Ekle", 98);
+        _btnRemovePart = CreateToolbarButton("Parça Çıkar", 100);
+        UiThemeHelper.StyleDangerButton(_btnRemovePart);
+
+        _btnAiTriage = CreateToolbarButton("AI Arıza Analizi", 130);
+        UiThemeHelper.StyleAiButton(_btnAiTriage);
+
+        _btnCustomerMessage = CreateToolbarButton("Müşteri Mesajı", 126);
+        UiThemeHelper.StyleAiButton(_btnCustomerMessage);
+
+        _btnPrintReceipt = CreateToolbarButton("Fiş Yazdır", 100);
+        _btnRefresh = CreateToolbarButton("Yenile", 80);
 
         _btnNewTicket.Click += async (_, _) => await CreateNewTicketAsync();
         _btnUpdateStatus.Click += async (_, _) => await UpdateSelectedTicketStatusAsync();
         _btnAddPart.Click += async (_, _) => await AddPartToSelectedTicketAsync();
         _btnRemovePart.Click += async (_, _) => await RemoveSelectedTicketPartAsync();
+        _btnAiTriage.Click += async (_, _) => await AnalyzeSelectedTicketFaultAsync();
+        _btnCustomerMessage.Click += async (_, _) => await GenerateCustomerMessageForSelectedTicketAsync();
+        _btnPrintReceipt.Click += async (_, _) => await PrintSelectedTicketReceiptAsync();
         _btnRefresh.Click += async (_, _) => await LoadTicketsAsync();
 
         toolbarFlow.Controls.AddRange(new Control[]
@@ -106,6 +133,9 @@ public sealed class RepairTicketsView : XtraUserControl
             _btnUpdateStatus,
             _btnAddPart,
             _btnRemovePart,
+            _btnAiTriage,
+            _btnCustomerMessage,
+            _btnPrintReceipt,
             _btnRefresh
         });
         toolbarPanel.Controls.Add(toolbarFlow);
@@ -115,7 +145,7 @@ public sealed class RepairTicketsView : XtraUserControl
         {
             Dock = DockStyle.Fill,
             Horizontal = false,
-            SplitterPosition = 410
+            SplitterPosition = 390
         };
         _mainSplit.SizeChanged += (_, _) =>
         {
@@ -129,14 +159,15 @@ public sealed class RepairTicketsView : XtraUserControl
         {
             Text = "Teknik Servis Kayıtları",
             Dock = DockStyle.Fill,
-            Padding = new Padding(6)
+            Padding = new Padding(8)
         };
 
         _gridTickets = new GridControl { Dock = DockStyle.Fill };
         _viewTickets = new GridView(_gridTickets);
         _gridTickets.MainView = _viewTickets;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewTickets, showAutoFilterRow: true);
+        UiThemeHelper.ApplyModernGridStyle(_viewTickets, showAutoFilterRow: true, columnAutoWidth: false);
         ConfigureTicketColumns();
+        UiThemeHelper.ApplyStatusCellStyling(_viewTickets, nameof(TicketRow.StatusText));
         _viewTickets.FocusedRowObjectChanged += OnFocusedTicketChanged;
         grpTickets.Controls.Add(_gridTickets);
 
@@ -150,7 +181,7 @@ public sealed class RepairTicketsView : XtraUserControl
         _gridTicketParts = new GridControl { Dock = DockStyle.Fill };
         _viewTicketParts = new GridView(_gridTicketParts);
         _gridTicketParts.MainView = _viewTicketParts;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewTicketParts);
+        UiThemeHelper.ApplyModernGridStyle(_viewTicketParts);
         ConfigureTicketPartColumns();
         _tabUsedParts.Controls.Add(_gridTicketParts);
 
@@ -158,8 +189,10 @@ public sealed class RepairTicketsView : XtraUserControl
         _gridStatusLogs = new GridControl { Dock = DockStyle.Fill };
         _viewStatusLogs = new GridView(_gridStatusLogs);
         _gridStatusLogs.MainView = _viewStatusLogs;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewStatusLogs);
+        UiThemeHelper.ApplyModernGridStyle(_viewStatusLogs);
         ConfigureStatusLogColumns();
+        UiThemeHelper.ApplyStatusCellStyling(_viewStatusLogs, nameof(StatusLogRow.OldStatusText));
+        UiThemeHelper.ApplyStatusCellStyling(_viewStatusLogs, nameof(StatusLogRow.NewStatusText));
         _tabStatusHistory.Controls.Add(_gridStatusLogs);
 
         _detailTabs.TabPages.Add(_tabUsedParts);
@@ -170,6 +203,21 @@ public sealed class RepairTicketsView : XtraUserControl
 
         Controls.Add(_mainSplit);
         Controls.Add(toolbarPanel);
+        Controls.Add(pageHeader);
+
+        UiThemeHelper.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            UiThemeHelper.ThemeChanged -= OnThemeChanged;
+            _detailLoadCts?.Cancel();
+            _detailLoadCts?.Dispose();
+            _detailLoadCts = null;
+        }
+        base.Dispose(disposing);
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -178,14 +226,23 @@ public sealed class RepairTicketsView : XtraUserControl
         await LoadTicketsAsync();
     }
 
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!IsDisposed)
+        {
+            _viewTickets.RefreshData();
+            _viewStatusLogs.RefreshData();
+        }
+    }
+
     private static SimpleButton CreateToolbarButton(string caption, int width)
     {
         return new SimpleButton
         {
             Text = caption,
             Width = width,
-            Height = 32,
-            Margin = new Padding(0, 0, 8, 0)
+            Height = 34,
+            Margin = new Padding(0, 0, 7, 0)
         };
     }
 
@@ -233,28 +290,28 @@ public sealed class RepairTicketsView : XtraUserControl
     {
         _viewTickets.Columns.Clear();
 
-        AddColumn(_viewTickets, nameof(TicketRow.Id), "Kayıt No", 72);
-        AddColumn(_viewTickets, nameof(TicketRow.CustomerName), "Müşteri", 135);
-        AddColumn(_viewTickets, nameof(TicketRow.DeviceName), "Cihaz", 160);
-        AddColumn(_viewTickets, nameof(TicketRow.SerialNumber), "Seri No", 120);
-        AddColumn(_viewTickets, nameof(TicketRow.TechnicianName), "Teknisyen", 130);
-        AddColumn(_viewTickets, nameof(TicketRow.StatusText), "Durum", 145);
-        AddColumn(_viewTickets, nameof(TicketRow.FaultDescription), "Arıza Açıklaması", 220);
-        AddColumn(_viewTickets, nameof(TicketRow.DiagnosisNotes), "Tespit Notu", 200);
+        AddColumn(_viewTickets, nameof(TicketRow.Id), "Kayıt No", 85);
+        AddColumn(_viewTickets, nameof(TicketRow.CustomerName), "Müşteri", 145);
+        AddColumn(_viewTickets, nameof(TicketRow.DeviceName), "Cihaz", 165);
+        AddColumn(_viewTickets, nameof(TicketRow.SerialNumber), "Seri No", 130);
+        AddColumn(_viewTickets, nameof(TicketRow.TechnicianName), "Teknisyen", 140);
+        AddColumn(_viewTickets, nameof(TicketRow.StatusText), "Durum", 160);
+        AddColumn(_viewTickets, nameof(TicketRow.FaultDescription), "Arıza Açıklaması", 230);
+        AddColumn(_viewTickets, nameof(TicketRow.DiagnosisNotes), "Tespit Notu", 210);
 
-        var colEstimated = AddColumn(_viewTickets, nameof(TicketRow.EstimatedCost), "Tahmini Tutar (₺)", 115);
+        var colEstimated = AddColumn(_viewTickets, nameof(TicketRow.EstimatedCost), "Tahmini Tutar (₺)", 145);
         colEstimated.DisplayFormat.FormatType = FormatType.Numeric;
         colEstimated.DisplayFormat.FormatString = "N2";
 
-        var colFinal = AddColumn(_viewTickets, nameof(TicketRow.FinalCost), "Kesin Tutar (₺)", 110);
+        var colFinal = AddColumn(_viewTickets, nameof(TicketRow.FinalCost), "Kesin Tutar (₺)", 135);
         colFinal.DisplayFormat.FormatType = FormatType.Numeric;
         colFinal.DisplayFormat.FormatString = "N2";
 
-        var colCreated = AddColumn(_viewTickets, nameof(TicketRow.CreatedAtLocal), "Açılış Tarihi", 125);
+        var colCreated = AddColumn(_viewTickets, nameof(TicketRow.CreatedAtLocal), "Açılış Tarihi", 145);
         colCreated.DisplayFormat.FormatType = FormatType.DateTime;
         colCreated.DisplayFormat.FormatString = "dd.MM.yyyy HH:mm";
 
-        var colCompleted = AddColumn(_viewTickets, nameof(TicketRow.CompletedAtLocal), "Tamamlanma", 125);
+        var colCompleted = AddColumn(_viewTickets, nameof(TicketRow.CompletedAtLocal), "Tamamlanma Tarihi", 155);
         colCompleted.DisplayFormat.FormatType = FormatType.DateTime;
         colCompleted.DisplayFormat.FormatString = "dd.MM.yyyy HH:mm";
     }
@@ -263,17 +320,17 @@ public sealed class RepairTicketsView : XtraUserControl
     {
         _viewTicketParts.Columns.Clear();
 
-        AddColumn(_viewTicketParts, nameof(TicketPartRow.Id), "No", 60);
-        AddColumn(_viewTicketParts, nameof(TicketPartRow.CategoryText), "Kategori", 130);
+        AddColumn(_viewTicketParts, nameof(TicketPartRow.Id), "No", 65);
+        AddColumn(_viewTicketParts, nameof(TicketPartRow.CategoryText), "Kategori", 140);
         AddColumn(_viewTicketParts, nameof(TicketPartRow.PartDisplay), "Marka / Parça Adı", 240);
         AddColumn(_viewTicketParts, nameof(TicketPartRow.SpecSummary), "Teknik Özellik", 220);
-        AddColumn(_viewTicketParts, nameof(TicketPartRow.Quantity), "Adet", 70);
+        AddColumn(_viewTicketParts, nameof(TicketPartRow.Quantity), "Adet", 75);
 
-        var colUnit = AddColumn(_viewTicketParts, nameof(TicketPartRow.UnitPrice), "Birim Fiyat (₺)", 120);
+        var colUnit = AddColumn(_viewTicketParts, nameof(TicketPartRow.UnitPrice), "Birim Fiyat (₺)", 135);
         colUnit.DisplayFormat.FormatType = FormatType.Numeric;
         colUnit.DisplayFormat.FormatString = "N2";
 
-        var colTotal = AddColumn(_viewTicketParts, nameof(TicketPartRow.LineTotal), "Toplam Tutar (₺)", 130);
+        var colTotal = AddColumn(_viewTicketParts, nameof(TicketPartRow.LineTotal), "Toplam Tutar (₺)", 140);
         colTotal.DisplayFormat.FormatType = FormatType.Numeric;
         colTotal.DisplayFormat.FormatString = "N2";
     }
@@ -282,19 +339,20 @@ public sealed class RepairTicketsView : XtraUserControl
     {
         _viewStatusLogs.Columns.Clear();
 
-        var colDate = AddColumn(_viewStatusLogs, nameof(StatusLogRow.ChangedAtLocal), "Tarih / Saat", 145);
+        var colDate = AddColumn(_viewStatusLogs, nameof(StatusLogRow.ChangedAtLocal), "Tarih / Saat", 155);
         colDate.DisplayFormat.FormatType = FormatType.DateTime;
         colDate.DisplayFormat.FormatString = "dd.MM.yyyy HH:mm:ss";
 
-        AddColumn(_viewStatusLogs, nameof(StatusLogRow.OldStatusText), "Önceki Durum", 160);
-        AddColumn(_viewStatusLogs, nameof(StatusLogRow.NewStatusText), "Yeni Durum", 160);
-        AddColumn(_viewStatusLogs, nameof(StatusLogRow.Note), "Açıklama / Not", 420);
+        AddColumn(_viewStatusLogs, nameof(StatusLogRow.OldStatusText), "Önceki Durum", 165);
+        AddColumn(_viewStatusLogs, nameof(StatusLogRow.NewStatusText), "Yeni Durum", 165);
+        AddColumn(_viewStatusLogs, nameof(StatusLogRow.Note), "Açıklama / Not", 380);
     }
 
-    private static GridColumn AddColumn(GridView view, string fieldName, string caption, int width)
+    private static GridColumn AddColumn(GridView view, string fieldName, string caption, int minWidth)
     {
         var col = view.Columns.AddVisible(fieldName, caption);
-        col.Width = width;
+        col.MinWidth = minWidth;
+        col.Width = minWidth;
         return col;
     }
 
@@ -313,6 +371,11 @@ public sealed class RepairTicketsView : XtraUserControl
 
     private async void OnFocusedTicketChanged(object sender, FocusedRowObjectChangedEventArgs e)
     {
+        if (_suppressFocusedRowEvents)
+        {
+            return;
+        }
+
         await LoadSelectedTicketDetailsAsync();
     }
 
@@ -335,7 +398,7 @@ public sealed class RepairTicketsView : XtraUserControl
             var ticketService = scope.ServiceProvider.GetRequiredService<ITicketService>();
 
             var result = await ticketService.GetAllTicketsAsync(filter);
-            if (IsDisposed)
+            if (IsDisposed || !IsHandleCreated)
             {
                 return;
             }
@@ -346,7 +409,7 @@ public sealed class RepairTicketsView : XtraUserControl
                 return;
             }
 
-            _tickets = result.Data;
+            _tickets = result.Data.ToList();
 
             var rows = _tickets
                 .Select(t => new TicketRow
@@ -366,15 +429,33 @@ public sealed class RepairTicketsView : XtraUserControl
                 })
                 .ToList();
 
-            _gridTickets.DataSource = rows;
-
-            if (previousId.HasValue)
+            _suppressFocusedRowEvents = true;
+            _viewTickets.BeginDataUpdate();
+            try
             {
-                var rowHandle = _viewTickets.LocateByValue(nameof(TicketRow.Id), previousId.Value);
-                if (rowHandle >= 0)
+                _gridTickets.DataSource = rows;
+            }
+            finally
+            {
+                _viewTickets.EndDataUpdate();
+            }
+
+            try
+            {
+                UiThemeHelper.AutoFitGridColumns(_viewTickets, maxColumnWidth: 320);
+
+                if (previousId.HasValue)
                 {
-                    _viewTickets.FocusedRowHandle = rowHandle;
+                    var rowHandle = _viewTickets.LocateByValue(nameof(TicketRow.Id), previousId.Value);
+                    if (rowHandle >= 0)
+                    {
+                        _viewTickets.FocusedRowHandle = rowHandle;
+                    }
                 }
+            }
+            finally
+            {
+                _suppressFocusedRowEvents = false;
             }
         }
         catch (Exception ex)
@@ -398,25 +479,59 @@ public sealed class RepairTicketsView : XtraUserControl
 
     private async Task LoadSelectedTicketDetailsAsync()
     {
-        var currentVersion = ++_detailLoadVersion;
-        var selected = GetFocusedTicket();
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
 
+        var requestId = Interlocked.Increment(ref _detailLoadVersion);
+
+        _detailLoadCts?.Cancel();
+        _detailLoadCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _detailLoadCts = cts;
+
+        var selected = GetFocusedTicket();
         if (selected is null)
         {
             _tabUsedParts.Text = "Kullanılan Parçalar";
             _tabStatusHistory.Text = "Durum Geçmişi";
-            _gridTicketParts.DataSource = Array.Empty<TicketPartRow>();
-            _gridStatusLogs.DataSource = Array.Empty<StatusLogRow>();
+
+            _viewTicketParts.BeginDataUpdate();
+            try
+            {
+                _gridTicketParts.DataSource = Array.Empty<TicketPartRow>();
+            }
+            finally
+            {
+                _viewTicketParts.EndDataUpdate();
+            }
+
+            _viewStatusLogs.BeginDataUpdate();
+            try
+            {
+                _gridStatusLogs.DataSource = Array.Empty<StatusLogRow>();
+            }
+            finally
+            {
+                _viewStatusLogs.EndDataUpdate();
+            }
+
             return;
         }
+
+        var selectedTicketId = selected.Id;
 
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var ticketService = scope.ServiceProvider.GetRequiredService<ITicketService>();
 
-            var detailResult = await ticketService.GetTicketByIdAsync(selected.Id);
-            if (IsDisposed || currentVersion != _detailLoadVersion)
+            var detailResult = await ticketService.GetTicketByIdAsync(selectedTicketId, cts.Token);
+            if (cts.IsCancellationRequested ||
+                IsDisposed ||
+                !IsHandleCreated ||
+                requestId != Volatile.Read(ref _detailLoadVersion))
             {
                 return;
             }
@@ -427,8 +542,10 @@ public sealed class RepairTicketsView : XtraUserControl
             }
 
             var ticket = detailResult.Data;
+            var ticketPartsSnapshot = (ticket.TicketParts ?? Array.Empty<TicketPart>()).ToList();
+            var statusLogsSnapshot = (ticket.StatusLogs ?? Array.Empty<TicketStatusLog>()).ToList();
 
-            var partRows = ticket.TicketParts
+            var partRows = ticketPartsSnapshot
                 .Where(tp => tp.IsActive)
                 .OrderByDescending(tp => tp.Id)
                 .Select(tp => new TicketPartRow
@@ -447,7 +564,7 @@ public sealed class RepairTicketsView : XtraUserControl
                 })
                 .ToList();
 
-            var logRows = ticket.StatusLogs
+            var logRows = statusLogsSnapshot
                 .OrderByDescending(l => l.ChangedAt)
                 .ThenByDescending(l => l.Id)
                 .Select(l => new StatusLogRow
@@ -459,14 +576,44 @@ public sealed class RepairTicketsView : XtraUserControl
                 })
                 .ToList();
 
+            if (IsDisposed || !IsHandleCreated || requestId != Volatile.Read(ref _detailLoadVersion))
+            {
+                return;
+            }
+
             _tabUsedParts.Text = $"Kullanılan Parçalar ({partRows.Count})";
             _tabStatusHistory.Text = $"Durum Geçmişi ({logRows.Count})";
-            _gridTicketParts.DataSource = partRows;
-            _gridStatusLogs.DataSource = logRows;
+
+            _viewTicketParts.BeginDataUpdate();
+            try
+            {
+                _gridTicketParts.DataSource = partRows;
+            }
+            finally
+            {
+                _viewTicketParts.EndDataUpdate();
+            }
+
+            _viewStatusLogs.BeginDataUpdate();
+            try
+            {
+                _gridStatusLogs.DataSource = logRows;
+            }
+            finally
+            {
+                _viewStatusLogs.EndDataUpdate();
+            }
+
+            UiThemeHelper.AutoFitGridColumns(_viewTicketParts);
+            UiThemeHelper.AutoFitGridColumns(_viewStatusLogs, maxColumnWidth: 520);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer row selection; exit silently.
         }
         catch (Exception ex)
         {
-            if (!IsDisposed && currentVersion == _detailLoadVersion)
+            if (!IsDisposed && IsHandleCreated && requestId == Volatile.Read(ref _detailLoadVersion))
             {
                 UiDisplayHelper.ShowError(this, $"Servis detayları yüklenirken hata oluştu: {ex.Message}");
             }
@@ -684,6 +831,208 @@ public sealed class RepairTicketsView : XtraUserControl
         await LoadTicketsAsync(selectTicketId: selectedTicket.Id);
     }
 
+    private async Task AnalyzeSelectedTicketFaultAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var selected = GetFocusedTicket();
+        if (selected is null)
+        {
+            UiDisplayHelper.ShowWarning(this, "AI arıza analizi için lütfen listeden bir servis kaydı seçin.");
+            return;
+        }
+
+        var deviceType = selected.Device?.DeviceType ?? DeviceType.Other;
+        var brandModel = selected.Device is null
+            ? "Bilinmeyen Cihaz"
+            : $"{selected.Device.Brand} {selected.Device.Model}";
+
+        _isBusy = true;
+        var originalCaption = _btnAiTriage.Text;
+        _btnAiTriage.Text = "Analiz Ediliyor...";
+        SetToolbarEnabled(false);
+        UseWaitCursor = true;
+
+        ServiceResult<AiFaultTriageResult> triageResult;
+        try
+        {
+            await using var aiScope = _scopeFactory.CreateAsyncScope();
+            var aiService = aiScope.ServiceProvider.GetRequiredService<IAiService>();
+            triageResult = await aiService.TriageFaultAsync(deviceType, brandModel, selected.FaultDescription);
+        }
+        catch (Exception ex)
+        {
+            triageResult = ServiceResult<AiFaultTriageResult>.Fail($"AI analizi sırasında hata oluştu: {ex.Message}");
+        }
+        finally
+        {
+            _isBusy = false;
+            if (!IsDisposed)
+            {
+                _btnAiTriage.Text = originalCaption;
+                UseWaitCursor = false;
+                SetToolbarEnabled(true);
+            }
+        }
+
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (!triageResult.IsSuccess || triageResult.Data is null)
+        {
+            UiDisplayHelper.ShowError(this, triageResult.ErrorMessage);
+            return;
+        }
+
+        var canEditTicket = !TicketStatusWorkflow.IsTerminal(selected.Status);
+        using var dialog = new AiFaultTriageDialog(
+            selected.Id,
+            $"{brandModel} ({UiDisplayHelper.GetDeviceTypeLabel(deviceType)})",
+            selected.FaultDescription,
+            canEditTicket,
+            triageResult.Data,
+            async appendedSummary =>
+            {
+                var mergedDiagnosis = string.IsNullOrWhiteSpace(selected.DiagnosisNotes)
+                    ? appendedSummary
+                    : $"{selected.DiagnosisNotes.Trim()}{Environment.NewLine}{appendedSummary}";
+
+                await using var updateScope = _scopeFactory.CreateAsyncScope();
+                var ticketService = updateScope.ServiceProvider.GetRequiredService<ITicketService>();
+
+                return await ticketService.UpdateTicketDetailsAsync(
+                    selected.Id,
+                    selected.TechnicianId,
+                    selected.FaultDescription,
+                    mergedDiagnosis,
+                    selected.EstimatedCost,
+                    selected.FinalCost);
+            });
+
+        dialog.ShowDialog(this);
+        if (dialog.AppliedToTicket)
+        {
+            await LoadTicketsAsync(selectTicketId: selected.Id);
+        }
+    }
+
+    private async Task GenerateCustomerMessageForSelectedTicketAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var selected = GetFocusedTicket();
+        if (selected is null)
+        {
+            UiDisplayHelper.ShowWarning(this, "Müşteri mesajı oluşturmak için lütfen listeden bir servis kaydı seçin.");
+            return;
+        }
+
+        var customerName = selected.Device?.Customer?.FullName ?? "Değerli Müşterimiz";
+        var customerPhone = selected.Device?.Customer?.Phone ?? "—";
+        var deviceSummary = selected.Device is null
+            ? "Cihazınız"
+            : $"{selected.Device.Brand} {selected.Device.Model}";
+        var cost = selected.FinalCost ?? (selected.EstimatedCost > 0m ? selected.EstimatedCost : null);
+
+        _isBusy = true;
+        var originalCaption = _btnCustomerMessage.Text;
+        _btnCustomerMessage.Text = "Hazırlanıyor...";
+        SetToolbarEnabled(false);
+        UseWaitCursor = true;
+
+        ServiceResult<AiCustomerMessageDraft> draftResult;
+        try
+        {
+            await using var aiScope = _scopeFactory.CreateAsyncScope();
+            var aiService = aiScope.ServiceProvider.GetRequiredService<IAiService>();
+            draftResult = await aiService.GenerateCustomerMessageAsync(
+                customerName,
+                deviceSummary,
+                selected.Status,
+                selected.DiagnosisNotes,
+                cost);
+        }
+        catch (Exception ex)
+        {
+            draftResult = ServiceResult<AiCustomerMessageDraft>.Fail($"Müşteri mesajı oluşturulurken hata oluştu: {ex.Message}");
+        }
+        finally
+        {
+            _isBusy = false;
+            if (!IsDisposed)
+            {
+                _btnCustomerMessage.Text = originalCaption;
+                UseWaitCursor = false;
+                SetToolbarEnabled(true);
+            }
+        }
+
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (!draftResult.IsSuccess || draftResult.Data is null)
+        {
+            UiDisplayHelper.ShowError(this, draftResult.ErrorMessage);
+            return;
+        }
+
+        using var dialog = new CustomerMessageDialog(
+            selected.Id,
+            $"{customerName} ({customerPhone}) — {deviceSummary}",
+            draftResult.Data);
+        dialog.ShowDialog(this);
+    }
+
+    private async Task PrintSelectedTicketReceiptAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var selected = GetFocusedTicket();
+        if (selected is null)
+        {
+            UiDisplayHelper.ShowWarning(this, "Servis fişi yazdırmak için lütfen listeden bir servis kaydı seçin.");
+            return;
+        }
+
+        try
+        {
+            UseWaitCursor = true;
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var ticketService = scope.ServiceProvider.GetRequiredService<ITicketService>();
+
+            var fullResult = await ticketService.GetTicketByIdAsync(selected.Id);
+            UseWaitCursor = false;
+
+            if (!fullResult.IsSuccess || fullResult.Data is null)
+            {
+                UiDisplayHelper.ShowError(this, fullResult.ErrorMessage);
+                return;
+            }
+
+            using var report = new ServiceReceiptReport(fullResult.Data);
+            using var printTool = new ReportPrintTool(report);
+            printTool.ShowPreviewDialog(FindForm(), DevExpress.LookAndFeel.UserLookAndFeel.Default);
+        }
+        catch (Exception ex)
+        {
+            UseWaitCursor = false;
+            UiDisplayHelper.ShowError(this, $"Servis fişi önizlemesi açılırken hata oluştu: {ex.Message}");
+        }
+    }
+
     private void SetToolbarEnabled(bool enabled)
     {
         _lkpStatusFilter.Enabled = enabled;
@@ -691,6 +1040,9 @@ public sealed class RepairTicketsView : XtraUserControl
         _btnUpdateStatus.Enabled = enabled;
         _btnAddPart.Enabled = enabled;
         _btnRemovePart.Enabled = enabled;
+        _btnAiTriage.Enabled = enabled;
+        _btnCustomerMessage.Enabled = enabled;
+        _btnPrintReceipt.Enabled = enabled;
         _btnRefresh.Enabled = enabled;
     }
 

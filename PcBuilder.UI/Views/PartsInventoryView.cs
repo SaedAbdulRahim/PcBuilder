@@ -16,7 +16,7 @@ namespace PcBuilder.UI.Views;
 /// <summary>
 /// Hardware parts inventory management view featuring polymorphic <c>GetSpecSummary()</c> display,
 /// category &amp; find-panel search filtering, low-stock conditional formatting (<c>StockQuantity &lt;= 3</c>),
-/// encapsulated stock delta updates, and 1-click Excel/PDF export.
+/// encapsulated stock delta updates, and 1-click Excel/PDF export with WXI polish.
 /// </summary>
 public sealed class PartsInventoryView : XtraUserControl
 {
@@ -46,13 +46,17 @@ public sealed class PartsInventoryView : XtraUserControl
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
 
-        Padding = new Padding(14);
+        Padding = new Padding(16);
+
+        var pageHeader = UiThemeHelper.CreatePageHeader(
+            "Parça Stok & Envanter",
+            "Donanım bileşenleri kataloğu, kritik stok takibi ve tek tıkla Excel / PDF raporlama");
 
         // Top Toolbar Panel
         var toolbarPanel = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = 50,
             BorderStyle = BorderStyles.NoBorder
         };
 
@@ -61,28 +65,33 @@ public sealed class PartsInventoryView : XtraUserControl
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Padding = new Padding(2, 6, 2, 6)
+            Padding = new Padding(0, 6, 0, 6)
         };
 
         var lblCategory = new LabelControl
         {
             Text = "Kategori:",
-            Margin = new Padding(2, 8, 6, 0)
+            Margin = new Padding(2, 9, 6, 0)
         };
 
         _lkpCategoryFilter = new LookUpEdit
         {
             Width = 175,
-            Margin = new Padding(0, 2, 14, 0)
+            Margin = new Padding(0, 3, 14, 0)
         };
         ConfigureCategoryFilter();
 
-        _btnNewPart = CreateToolbarButton("Yeni Parça", 102);
-        _btnEditPart = CreateToolbarButton("Düzenle", 88);
-        _btnAdjustStock = CreateToolbarButton("Stok Güncelle", 114);
-        _btnDeletePart = CreateToolbarButton("Sil", 74);
-        _btnRefresh = CreateToolbarButton("Yenile", 84);
-        _btnExportExcel = CreateToolbarButton("Excel'e Aktar", 112);
+        _btnNewPart = CreateToolbarButton("Yeni Parça", 108);
+        UiThemeHelper.StylePrimaryButton(_btnNewPart);
+
+        _btnEditPart = CreateToolbarButton("Düzenle", 90);
+        _btnAdjustStock = CreateToolbarButton("Stok Güncelle", 118);
+
+        _btnDeletePart = CreateToolbarButton("Sil", 78);
+        UiThemeHelper.StyleDangerButton(_btnDeletePart);
+
+        _btnRefresh = CreateToolbarButton("Yenile", 86);
+        _btnExportExcel = CreateToolbarButton("Excel'e Aktar", 114);
         _btnExportPdf = CreateToolbarButton("PDF'e Aktar", 108);
 
         _btnNewPart.Click += async (_, _) => await CreatePartAsync();
@@ -113,14 +122,14 @@ public sealed class PartsInventoryView : XtraUserControl
         {
             Text = "Donanım Parçaları ve Stok Envanteri",
             Dock = DockStyle.Fill,
-            Padding = new Padding(6)
+            Padding = new Padding(8)
         };
 
         _gridParts = new GridControl { Dock = DockStyle.Fill };
         _viewParts = new GridView(_gridParts);
         _gridParts.MainView = _viewParts;
 
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewParts, showAutoFilterRow: true);
+        UiThemeHelper.ApplyModernGridStyle(_viewParts, showAutoFilterRow: true, columnAutoWidth: false);
         _viewParts.OptionsFind.AlwaysVisible = true;
         _viewParts.OptionsFind.FindNullPrompt = "Marka, model veya teknik özellik ara...";
         _viewParts.DoubleClick += async (_, _) => await EditSelectedPartAsync();
@@ -131,6 +140,18 @@ public sealed class PartsInventoryView : XtraUserControl
 
         Controls.Add(_grpInventory);
         Controls.Add(toolbarPanel);
+        Controls.Add(pageHeader);
+
+        UiThemeHelper.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            UiThemeHelper.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -139,13 +160,22 @@ public sealed class PartsInventoryView : XtraUserControl
         await LoadPartsAsync();
     }
 
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!IsDisposed)
+        {
+            ApplyLowStockFormatRuleForCurrentTheme();
+            _viewParts.RefreshData();
+        }
+    }
+
     private static SimpleButton CreateToolbarButton(string caption, int width)
     {
         return new SimpleButton
         {
             Text = caption,
             Width = width,
-            Height = 32,
+            Height = 34,
             Margin = new Padding(0, 0, 8, 0)
         };
     }
@@ -193,34 +223,49 @@ public sealed class PartsInventoryView : XtraUserControl
     private void ConfigureInventoryColumnsAndFormatRules()
     {
         _viewParts.Columns.Clear();
-        _viewParts.FormatRules.Clear();
 
-        AddColumn(nameof(PartRow.CategoryText), "Kategori", 135);
-        AddColumn(nameof(PartRow.Brand), "Marka", 120);
-        AddColumn(nameof(PartRow.Name), "Model/Ad", 220);
+        AddColumn(nameof(PartRow.CategoryText), "Kategori", 145);
+        AddColumn(nameof(PartRow.Brand), "Marka", 125);
+        AddColumn(nameof(PartRow.Name), "Model/Ad", 230);
         AddColumn(nameof(PartRow.SpecSummary), "Özellikler", 250);
 
-        var colPrice = AddColumn(nameof(PartRow.Price), "Fiyat (TL)", 120);
+        var colPrice = AddColumn(nameof(PartRow.Price), "Fiyat (TL)", 130);
         colPrice.DisplayFormat.FormatType = FormatType.Numeric;
         colPrice.DisplayFormat.FormatString = "N2";
 
-        var colStock = AddColumn(nameof(PartRow.StockQuantity), "Stok", 80);
-        AddColumn(nameof(PartRow.StockStatusText), "Durum", 130);
+        AddColumn(nameof(PartRow.StockQuantity), "Stok", 85);
+        AddColumn(nameof(PartRow.StockStatusText), "Durum", 140);
 
-        // Conditional Formatting Rule: Highlight critical/low-stock rows (StockQuantity <= 3) in soft red
+        ApplyLowStockFormatRuleForCurrentTheme();
+    }
+
+    private void ApplyLowStockFormatRuleForCurrentTheme()
+    {
+        _viewParts.FormatRules.Clear();
+        var colStock = _viewParts.Columns[nameof(PartRow.StockQuantity)];
+        if (colStock is null)
+        {
+            return;
+        }
+
+        var dark = UiThemeHelper.IsDarkMode;
         var lowStockCondition = new FormatConditionRuleValue
         {
             Condition = FormatCondition.LessOrEqual,
             Value1 = LowStockThreshold
         };
-        lowStockCondition.Appearance.BackColor = Color.FromArgb(254, 226, 226);
-        lowStockCondition.Appearance.ForeColor = Color.FromArgb(153, 27, 27);
-        lowStockCondition.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        lowStockCondition.Appearance.BackColor = dark
+            ? Color.FromArgb(127, 29, 29)
+            : Color.FromArgb(254, 226, 226);
+        lowStockCondition.Appearance.ForeColor = dark
+            ? Color.FromArgb(254, 202, 202)
+            : Color.FromArgb(153, 27, 27);
+        lowStockCondition.Appearance.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
         lowStockCondition.Appearance.Options.UseBackColor = true;
         lowStockCondition.Appearance.Options.UseForeColor = true;
         lowStockCondition.Appearance.Options.UseFont = true;
 
-        var lowStockFormatRule = new GridFormatRule
+        _viewParts.FormatRules.Add(new GridFormatRule
         {
             Name = "LowStockRowRule",
             Description = "Kritik stok uyarısı (Stok <= 3)",
@@ -228,15 +273,14 @@ public sealed class PartsInventoryView : XtraUserControl
             ApplyToRow = true,
             Rule = lowStockCondition,
             Enabled = true
-        };
-
-        _viewParts.FormatRules.Add(lowStockFormatRule);
+        });
     }
 
-    private GridColumn AddColumn(string fieldName, string caption, int width)
+    private GridColumn AddColumn(string fieldName, string caption, int minWidth)
     {
         var col = _viewParts.Columns.AddVisible(fieldName, caption);
-        col.Width = width;
+        col.MinWidth = minWidth;
+        col.Width = minWidth;
         return col;
     }
 
@@ -300,6 +344,7 @@ public sealed class PartsInventoryView : XtraUserControl
             _grpInventory.Text = $"Donanım Parçaları ve Stok Envanteri ({rows.Count} Parça, {lowCount} Kritik Stok)";
 
             _gridParts.DataSource = rows;
+            UiThemeHelper.AutoFitGridColumns(_viewParts);
 
             if (previousId.HasValue)
             {

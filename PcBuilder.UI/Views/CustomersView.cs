@@ -12,7 +12,7 @@ using PcBuilder.UI.Helpers;
 namespace PcBuilder.UI.Views;
 
 /// <summary>
-/// Master-detail customer and device management view built with <see cref="SplitContainerControl"/>.
+/// Master-detail customer and device management view built with <see cref="SplitContainerControl"/> and WXI styling.
 /// </summary>
 public sealed class CustomersView : XtraUserControl
 {
@@ -34,18 +34,23 @@ public sealed class CustomersView : XtraUserControl
 
     private List<Customer> _customers = new();
     private bool _isBusy;
+    private bool _suppressFocusedRowEvents;
 
     public CustomersView(IServiceScopeFactory scopeFactory)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
 
-        Padding = new Padding(14);
+        Padding = new Padding(16);
+
+        var pageHeader = UiThemeHelper.CreatePageHeader(
+            "Müşteriler & Cihazlar",
+            "Müşteri iletişim kayıtları ve müşterilere ait servis cihazlarının yönetimi");
 
         _splitContainer = new SplitContainerControl
         {
             Dock = DockStyle.Fill,
             Horizontal = true,
-            SplitterPosition = 650
+            SplitterPosition = 660
         };
         _splitContainer.SizeChanged += (_, _) =>
         {
@@ -66,15 +71,19 @@ public sealed class CustomersView : XtraUserControl
         var customerToolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 42,
+            Height = 44,
             FlowDirection = FlowDirection.LeftToRight,
             Padding = new Padding(0, 2, 0, 6)
         };
 
-        _btnNewCustomer = CreateActionButton("Yeni Müşteri", 112);
-        _btnEditCustomer = CreateActionButton("Düzenle", 92);
-        _btnDeleteCustomer = CreateActionButton("Sil", 80);
-        _btnRefresh = CreateActionButton("Yenile", 88);
+        _btnNewCustomer = CreateActionButton("Yeni Müşteri", 118);
+        UiThemeHelper.StylePrimaryButton(_btnNewCustomer);
+
+        _btnEditCustomer = CreateActionButton("Düzenle", 94);
+        _btnDeleteCustomer = CreateActionButton("Sil", 82);
+        UiThemeHelper.StyleDangerButton(_btnDeleteCustomer);
+
+        _btnRefresh = CreateActionButton("Yenile", 90);
 
         _btnNewCustomer.Click += async (_, _) => await AddCustomerAsync();
         _btnEditCustomer.Click += async (_, _) => await EditSelectedCustomerAsync();
@@ -92,7 +101,7 @@ public sealed class CustomersView : XtraUserControl
         _gridCustomers = new GridControl { Dock = DockStyle.Fill };
         _viewCustomers = new GridView(_gridCustomers);
         _gridCustomers.MainView = _viewCustomers;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewCustomers, showAutoFilterRow: true);
+        UiThemeHelper.ApplyModernGridStyle(_viewCustomers, showAutoFilterRow: true);
         ConfigureCustomerColumns();
         _viewCustomers.FocusedRowObjectChanged += OnSelectedCustomerChanged;
         _viewCustomers.DoubleClick += async (_, _) => await EditSelectedCustomerAsync();
@@ -111,13 +120,16 @@ public sealed class CustomersView : XtraUserControl
         var deviceToolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 42,
+            Height = 44,
             FlowDirection = FlowDirection.LeftToRight,
             Padding = new Padding(0, 2, 0, 6)
         };
 
-        _btnAddDevice = CreateActionButton("Cihaz Ekle", 104);
-        _btnDeleteDevice = CreateActionButton("Cihaz Sil", 96);
+        _btnAddDevice = CreateActionButton("Cihaz Ekle", 110);
+        UiThemeHelper.StylePrimaryButton(_btnAddDevice);
+
+        _btnDeleteDevice = CreateActionButton("Cihaz Sil", 100);
+        UiThemeHelper.StyleDangerButton(_btnDeleteDevice);
 
         _btnAddDevice.Click += async (_, _) => await AddDeviceToSelectedCustomerAsync();
         _btnDeleteDevice.Click += async (_, _) => await DeleteSelectedDeviceAsync();
@@ -131,7 +143,7 @@ public sealed class CustomersView : XtraUserControl
         _gridDevices = new GridControl { Dock = DockStyle.Fill };
         _viewDevices = new GridView(_gridDevices);
         _gridDevices.MainView = _viewDevices;
-        UiDisplayHelper.ConfigureReadOnlyGrid(_viewDevices);
+        UiThemeHelper.ApplyModernGridStyle(_viewDevices);
         ConfigureDeviceColumns();
 
         _grpDevices.Controls.Add(_gridDevices);
@@ -141,6 +153,7 @@ public sealed class CustomersView : XtraUserControl
         _splitContainer.Panel2.Controls.Add(_grpDevices);
 
         Controls.Add(_splitContainer);
+        Controls.Add(pageHeader);
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -155,7 +168,7 @@ public sealed class CustomersView : XtraUserControl
         {
             Text = caption,
             Width = width,
-            Height = 32,
+            Height = 34,
             Margin = new Padding(0, 0, 8, 0)
         };
     }
@@ -163,27 +176,34 @@ public sealed class CustomersView : XtraUserControl
     private void ConfigureCustomerColumns()
     {
         _viewCustomers.Columns.Clear();
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.Id), "No").Width = 55;
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.FullName), "Ad Soyad").Width = 150;
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.Phone), "Telefon").Width = 135;
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.Email), "E-posta").Width = 170;
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.Address), "Adres").Width = 160;
-        _viewCustomers.Columns.AddVisible(nameof(CustomerRow.DeviceCount), "Cihaz Sayısı").Width = 85;
+        AddColumn(_viewCustomers, nameof(CustomerRow.Id), "No", 60);
+        AddColumn(_viewCustomers, nameof(CustomerRow.FullName), "Ad Soyad", 150);
+        AddColumn(_viewCustomers, nameof(CustomerRow.Phone), "Telefon", 140);
+        AddColumn(_viewCustomers, nameof(CustomerRow.Email), "E-posta", 175);
+        AddColumn(_viewCustomers, nameof(CustomerRow.Address), "Adres", 160);
+        AddColumn(_viewCustomers, nameof(CustomerRow.DeviceCount), "Cihaz Sayısı", 100);
     }
 
     private void ConfigureDeviceColumns()
     {
         _viewDevices.Columns.Clear();
-        _viewDevices.Columns.AddVisible(nameof(DeviceRow.Id), "No").Width = 55;
-        _viewDevices.Columns.AddVisible(nameof(DeviceRow.DeviceTypeText), "Cihaz Türü").Width = 130;
-        _viewDevices.Columns.AddVisible(nameof(DeviceRow.Brand), "Marka").Width = 105;
-        _viewDevices.Columns.AddVisible(nameof(DeviceRow.Model), "Model").Width = 145;
-        _viewDevices.Columns.AddVisible(nameof(DeviceRow.SerialNumber), "Seri Numarası").Width = 135;
+        AddColumn(_viewDevices, nameof(DeviceRow.Id), "No", 60);
+        AddColumn(_viewDevices, nameof(DeviceRow.DeviceTypeText), "Cihaz Türü", 140);
+        AddColumn(_viewDevices, nameof(DeviceRow.Brand), "Marka", 110);
+        AddColumn(_viewDevices, nameof(DeviceRow.Model), "Model", 150);
+        AddColumn(_viewDevices, nameof(DeviceRow.SerialNumber), "Seri Numarası", 140);
 
-        var colCreated = _viewDevices.Columns.AddVisible(nameof(DeviceRow.CreatedAtLocal), "Kayıt Tarihi");
-        colCreated.Width = 120;
+        var colCreated = AddColumn(_viewDevices, nameof(DeviceRow.CreatedAtLocal), "Kayıt Tarihi", 120);
         colCreated.DisplayFormat.FormatType = FormatType.DateTime;
         colCreated.DisplayFormat.FormatString = "dd.MM.yyyy";
+    }
+
+    private static DevExpress.XtraGrid.Columns.GridColumn AddColumn(GridView view, string fieldName, string caption, int minWidth)
+    {
+        var col = view.Columns.AddVisible(fieldName, caption);
+        col.MinWidth = minWidth;
+        col.Width = minWidth;
+        return col;
     }
 
     private Customer? GetFocusedCustomer()
@@ -201,22 +221,42 @@ public sealed class CustomersView : XtraUserControl
 
     private void OnSelectedCustomerChanged(object sender, FocusedRowObjectChangedEventArgs e)
     {
+        if (_suppressFocusedRowEvents)
+        {
+            return;
+        }
+
         BindSelectedCustomerDevices();
     }
 
     private void BindSelectedCustomerDevices()
     {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
         var selected = GetFocusedCustomer();
         if (selected is null)
         {
             _grpDevices.Text = "Müşteri Cihazları";
-            _gridDevices.DataSource = Array.Empty<DeviceRow>();
+            _viewDevices.BeginDataUpdate();
+            try
+            {
+                _gridDevices.DataSource = Array.Empty<DeviceRow>();
+            }
+            finally
+            {
+                _viewDevices.EndDataUpdate();
+            }
+
             return;
         }
 
         _grpDevices.Text = $"Müşteri Cihazları — {selected.FullName}";
 
-        var deviceRows = selected.Devices
+        var devicesSnapshot = (selected.Devices ?? Array.Empty<Device>()).ToList();
+        var deviceRows = devicesSnapshot
             .Where(d => d.IsActive)
             .OrderByDescending(d => d.Id)
             .Select(d => new DeviceRow
@@ -230,7 +270,17 @@ public sealed class CustomersView : XtraUserControl
             })
             .ToList();
 
-        _gridDevices.DataSource = deviceRows;
+        _viewDevices.BeginDataUpdate();
+        try
+        {
+            _gridDevices.DataSource = deviceRows;
+        }
+        finally
+        {
+            _viewDevices.EndDataUpdate();
+        }
+
+        UiThemeHelper.AutoFitGridColumns(_viewDevices);
     }
 
     private async Task LoadCustomersAsync(int? selectCustomerId = null)
@@ -251,7 +301,7 @@ public sealed class CustomersView : XtraUserControl
             var customerService = scope.ServiceProvider.GetRequiredService<ICustomerService>();
 
             var result = await customerService.GetAllCustomersAsync();
-            if (IsDisposed)
+            if (IsDisposed || !IsHandleCreated)
             {
                 return;
             }
@@ -262,7 +312,7 @@ public sealed class CustomersView : XtraUserControl
                 return;
             }
 
-            _customers = result.Data;
+            _customers = result.Data.ToList();
 
             var customerRows = _customers
                 .Select(c => new CustomerRow
@@ -272,19 +322,37 @@ public sealed class CustomersView : XtraUserControl
                     Phone = c.Phone,
                     Email = c.Email ?? "—",
                     Address = c.Address ?? "—",
-                    DeviceCount = c.Devices.Count(d => d.IsActive)
+                    DeviceCount = (c.Devices ?? Array.Empty<Device>()).ToList().Count(d => d.IsActive)
                 })
                 .ToList();
 
-            _gridCustomers.DataSource = customerRows;
-
-            if (previousCustomerId.HasValue)
+            _suppressFocusedRowEvents = true;
+            _viewCustomers.BeginDataUpdate();
+            try
             {
-                var rowHandle = _viewCustomers.LocateByValue(nameof(CustomerRow.Id), previousCustomerId.Value);
-                if (rowHandle >= 0)
+                _gridCustomers.DataSource = customerRows;
+            }
+            finally
+            {
+                _viewCustomers.EndDataUpdate();
+            }
+
+            try
+            {
+                UiThemeHelper.AutoFitGridColumns(_viewCustomers);
+
+                if (previousCustomerId.HasValue)
                 {
-                    _viewCustomers.FocusedRowHandle = rowHandle;
+                    var rowHandle = _viewCustomers.LocateByValue(nameof(CustomerRow.Id), previousCustomerId.Value);
+                    if (rowHandle >= 0)
+                    {
+                        _viewCustomers.FocusedRowHandle = rowHandle;
+                    }
                 }
+            }
+            finally
+            {
+                _suppressFocusedRowEvents = false;
             }
 
             BindSelectedCustomerDevices();
