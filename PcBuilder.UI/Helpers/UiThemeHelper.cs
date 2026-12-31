@@ -16,17 +16,51 @@ namespace PcBuilder.UI.Helpers;
 /// </summary>
 public static class UiThemeHelper
 {
+    private static readonly Lazy<Icon?> LazyAppIcon = new(LoadEmbeddedAppIcon);
+
+    /// <summary>
+    /// Gets the shared multi-resolution application icon loaded from embedded resources.
+    /// </summary>
+    public static Icon? AppIcon => LazyAppIcon.Value;
+
     public static bool IsDarkMode { get; private set; }
 
     public static event EventHandler? ThemeChanged;
 
+    private static Icon? LoadEmbeddedAppIcon()
+    {
+        try
+        {
+            var assembly = typeof(UiThemeHelper).Assembly;
+            const string resourceName = "PcBuilder.UI.Assets.app.ico";
+            using var stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream is not null)
+            {
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fall through to executable icon extraction.
+        }
+
+        try
+        {
+            return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>
-    /// Applies the crisp WXI Light palette (<c>Sharpness</c>).
+    /// Applies the true Windows 11 WXI Light palette (<c>Default</c>).
     /// </summary>
     public static void ApplyLightPalette()
     {
         IsDarkMode = false;
-        UserLookAndFeel.Default.SetSkinStyle(SkinSvgPalette.WXI.Sharpness);
+        UserLookAndFeel.Default.SetSkinStyle(SkinSvgPalette.WXI.Default);
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 

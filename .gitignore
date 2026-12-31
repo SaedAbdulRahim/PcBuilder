@@ -493,3 +493,5 @@ appsettings.*.json
 **/appsettings.*.json
 !appsettings.example.json
 !**/appsettings.example.json
+docs/
+antigravity_project_spec.md

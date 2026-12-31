@@ -21,7 +21,7 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        // Apply modern Windows 11 WXI vector skin with crisp Sharpness Light palette by default.
+        // Apply modern Windows 11 WXI vector skin with true Default Light palette by default.
         WindowsFormsSettings.AllowRoundedWindowCorners = DevExpress.Utils.DefaultBoolean.True;
         UiThemeHelper.ApplyLightPalette();
 

@@ -11,7 +11,6 @@
 
 > **Akademik Bilgi:** Fırat Üniversitesi, Teknoloji Fakültesi, Yazılım Mühendisliği Bölümü — **YMH219 Nesne Tabanlı Programlama** Dersi Proje Uygulaması  
 > **Geliştiren:** `260541332` Saed ABDUL RAHIM — **Aralık 2026**  
-> **Proje Raporu:** [docs/RAPOR.md](docs/RAPOR.md) | [docs/PcBuilder_Rapor.docx](docs/PcBuilder_Rapor.docx)
 
 ---
 
@@ -44,58 +43,58 @@
 
 | Gösterge Paneli — WXI Açık Tema | Gösterge Paneli — WXI Karanlık Mod |
 | :---: | :---: |
-| ![Gösterge Paneli Açık Tema](docs/images/01_dashboard_light.png) | ![Gösterge Paneli Karanlık Mod](docs/images/02_dashboard_dark.png) |
+| ![Gösterge Paneli Açık Tema](images/01_dashboard_light.png) | ![Gösterge Paneli Karanlık Mod](images/02_dashboard_dark.png) |
 
 | Teknik Servis Yönetimi | AI Arıza Ön Teşhisi |
 | :---: | :---: |
-| ![Teknik Servis Yönetimi](docs/images/06_repair_tickets_view.png) | ![AI Arıza Ön Teşhisi](docs/images/10_ai_fault_triage_dialog.png) |
+| ![Teknik Servis Yönetimi](images/06_repair_tickets_view.png) | ![AI Arıza Ön Teşhisi](images/10_ai_fault_triage_dialog.png) |
 
 | PC Toplama — Tam Uyumlu Sistem | PC Toplama — Uyumsuzluk Tespiti (Strategy Pattern) |
 | :---: | :---: |
-| ![PC Toplama Tam Uyumlu](docs/images/15_pc_builder_compatible.png) | ![PC Toplama Uyumsuz](docs/images/16_pc_builder_incompatible.png) |
+| ![PC Toplama Tam Uyumlu](images/15_pc_builder_compatible.png) | ![PC Toplama Uyumsuz](images/16_pc_builder_incompatible.png) |
 
 | Parça Stok & Envanter (Kritik Stok Vurgusu) | A4 Servis Kabul / Teslim Fişi (`XtraReport`) |
 | :---: | :---: |
-| ![Parça Stok ve Envanter](docs/images/12_parts_inventory_view.png) | ![Servis Kabul ve Teslim Fişi](docs/images/receipt_preview.png) |
+| ![Parça Stok ve Envanter](images/12_parts_inventory_view.png) | ![Servis Kabul ve Teslim Fişi](images/receipt_preview.png) |
 
 <details>
 <summary><strong>Diğer Diyaloglar, Ekranlar ve Kurulum Sihirbazı Görüntüleri (18 Görsel)</strong></summary>
 
 | Müşteriler & Cihazlar | Müşteri Ekle / Düzenle |
 | :---: | :---: |
-| ![Müşteriler ve Cihazlar](docs/images/03_customers_devices.png) | ![Müşteri Ekle Düzenle](docs/images/04_customer_edit_dialog.png) |
+| ![Müşteriler ve Cihazlar](images/03_customers_devices.png) | ![Müşteri Ekle Düzenle](images/04_customer_edit_dialog.png) |
 
 | Cihaz Ekle / Düzenle | Yeni Servis Kaydı |
 | :---: | :---: |
-| ![Cihaz Ekle](docs/images/05_device_edit_dialog.png) | ![Yeni Servis Kaydı](docs/images/07_ticket_create_dialog.png) |
+| ![Cihaz Ekle](images/05_device_edit_dialog.png) | ![Yeni Servis Kaydı](images/07_ticket_create_dialog.png) |
 
 | Servis Durumu Güncelle | Servis Kaydına Parça Ekle |
 | :---: | :---: |
-| ![Servis Durumu Güncelle](docs/images/08_ticket_status_dialog.png) | ![Parça Ekle](docs/images/09_ticket_part_add_dialog.png) |
+| ![Servis Durumu Güncelle](images/08_ticket_status_dialog.png) | ![Parça Ekle](images/09_ticket_part_add_dialog.png) |
 
 | AI Müşteri SMS / WhatsApp Taslağı | Dinamik Donanım Parçası Formu |
 | :---: | :---: |
-| ![Müşteri Mesajı](docs/images/11_customer_message_dialog.png) | ![Parça Ekle Düzenle](docs/images/13_part_edit_dialog.png) |
+| ![Müşteri Mesajı](images/11_customer_message_dialog.png) | ![Parça Ekle Düzenle](images/13_part_edit_dialog.png) |
 
 | Hızlı Stok Güncelleme | AI Sistem Toplama Danışmanı |
 | :---: | :---: |
-| ![Hızlı Stok Güncelleme](docs/images/14_part_stock_adjust_dialog.png) | ![AI Sistem Danışmanı](docs/images/17_ai_build_advisor_dialog.png) |
+| ![Hızlı Stok Güncelleme](images/14_part_stock_adjust_dialog.png) | ![AI Sistem Danışmanı](images/17_ai_build_advisor_dialog.png) |
 
 | PC Sistemi Kaydet | Kayıtlı PC Sistemleri |
 | :---: | :---: |
-| ![Sistem Kaydet](docs/images/18_build_save_dialog.png) | ![Kayıtlı Sistemler](docs/images/19_pc_builder_saved_builds.png) |
+| ![Sistem Kaydet](images/18_build_save_dialog.png) | ![Kayıtlı Sistemler](images/19_pc_builder_saved_builds.png) |
 
 | Envanter Excel / PDF Çıktısı | Kurulum Sihirbazı — Hoş Geldiniz |
 | :---: | :---: |
-| ![Envanter Excel Çıktısı](docs/images/inventory_export_excel.png) | ![Kurulum Adım 1](docs/images/setup_01.png) |
+| ![Envanter Excel Çıktısı](images/inventory_export_excel.png) | ![Kurulum Adım 1](images/setup_01.png) |
 
 | Kurulum — Hedef Klasör | Kurulum — Ek Görevler |
 | :---: | :---: |
-| ![Kurulum Adım 2](docs/images/setup_02.png) | ![Kurulum Adım 3](docs/images/setup_03.png) |
+| ![Kurulum Adım 2](images/setup_02.png) | ![Kurulum Adım 3](images/setup_03.png) |
 
 | Kurulum — Yükleniyor | Kurulum — Tamamlandı |
 | :---: | :---: |
-| ![Kurulum Adım 4](docs/images/setup_04.png) | ![Kurulum Adım 5](docs/images/setup_05.png) |
+| ![Kurulum Adım 4](images/setup_04.png) | ![Kurulum Adım 5](images/setup_05.png) |
 
 </details>
 
@@ -113,7 +112,7 @@ PcBuilder.sln
 ├── PcBuilder.UI           # WinForms + DevExpress v26.2 (WXI Light/Dark), MainForm, 5 görünüm, 11 diyalog, XtraReport servis fişi
 ├── PcBuilder.Tests        # 31 adet xUnit birim testi (uyumluluk, stok kapsülleme, durum makinesi, çevrimdışı AI yedekleme)
 ├── installer/             # Inno Setup kurulum betiği (PcBuilder.iss)
-└── docs/                  # YMH219 proje raporu, diyagram kaynakları, print-kalite PNG'ler ve örnek PDF/Excel çıktıları
+└── images/                # Ekran görüntüleri ve UML/ER diyagramları
 ```
 
 ### Nesne Tabanlı Programlama (OOP) Öne Çıkanları
@@ -125,24 +124,24 @@ PcBuilder.sln
 
 ### Veritabanı ER Diyagramı (PostgreSQL / EF Core)
 
-![Veritabanı ER Diyagramı](docs/images/diagrams/07_er_diagram.png)
+![Veritabanı ER Diyagramı](images/diagrams/07_er_diagram.png)
 
 ### Tüm Proje Diyagramları
 
 | Diyagram | Açıklama | Görsel |
 | :--- | :--- | :---: |
-| **Gantt İş Akışı** | 8 haftalık Güz 2026 geliştirme takvimi | [01_gantt.png](docs/images/diagrams/01_gantt.png) |
-| **UML Sınıf — Çekirdek Varlıklar** | `BaseEntity`, `Person`, `Device`, `RepairTicket`, `SystemBuild` | [02a_class_entities_core.png](docs/images/diagrams/02a_class_entities_core.png) |
-| **UML Sınıf — Donanım TPH** | `HardwarePart` ve 7 donanım alt sınıfı | [02b_class_hardware_tph.png](docs/images/diagrams/02b_class_hardware_tph.png) |
-| **UML Sınıf — Strategy & AI** | `ICompatibilityRule` (4 kural) ve `IAiService` | [02c_class_strategy_ai.png](docs/images/diagrams/02c_class_strategy_ai.png) |
-| **UML Sınıf — Servis Katmanı** | `IUnitOfWork` ve 5 uygulama servisi | [02d_class_services.png](docs/images/diagrams/02d_class_services.png) |
-| **UML Aktivite — Servis Yaşam Döngüsü** | `TicketStatusWorkflow` durum makinesi akışı | [03a_activity_lifecycle.png](docs/images/diagrams/03a_activity_lifecycle.png) |
-| **UML Aktivite — Stok & İptal İadesi** | Atomik parça düşümü, çıkarma ve iptal iadesi | [03b_activity_stock_cancel.png](docs/images/diagrams/03b_activity_stock_cancel.png) |
-| **UML Kullanım Senaryosu** | Aktörler, `<<include>>` ve `<<extend>>` ilişkileri | [04_use_case.png](docs/images/diagrams/04_use_case.png) |
-| **UML Sıralama — AI Öneri** | `GeminiAiService` ve `OfflineAiFallbackService` akışı | [05a_sequence_ai_recommend.png](docs/images/diagrams/05a_sequence_ai_recommend.png) |
-| **UML Sıralama — Sistem Kaydetme** | Stok yükleme, uyumluluk kontrolü ve `SaveBuildAsync` | [05b_sequence_build_save.png](docs/images/diagrams/05b_sequence_build_save.png) |
-| **UML İletişim (Etkileşim)** | AI arıza ön teşhisi ve `DiagnosisNotes` güncelleme | [06_interaction_diagram.png](docs/images/diagrams/06_interaction_diagram.png) |
-| **Veritabanı ER Diyagramı** | PostgreSQL tabloları, TPH sütunları ve ilişkiler | [07_er_diagram.png](docs/images/diagrams/07_er_diagram.png) |
+| **Gantt İş Akışı** | 8 haftalık Güz 2026 geliştirme takvimi | [01_gantt.png](images/diagrams/01_gantt.png) |
+| **UML Sınıf — Çekirdek Varlıklar** | `BaseEntity`, `Person`, `Device`, `RepairTicket`, `SystemBuild` | [02a_class_entities_core.png](images/diagrams/02a_class_entities_core.png) |
+| **UML Sınıf — Donanım TPH** | `HardwarePart` ve 7 donanım alt sınıfı | [02b_class_hardware_tph.png](images/diagrams/02b_class_hardware_tph.png) |
+| **UML Sınıf — Strategy & AI** | `ICompatibilityRule` (4 kural) ve `IAiService` | [02c_class_strategy_ai.png](images/diagrams/02c_class_strategy_ai.png) |
+| **UML Sınıf — Servis Katmanı** | `IUnitOfWork` ve 5 uygulama servisi | [02d_class_services.png](images/diagrams/02d_class_services.png) |
+| **UML Aktivite — Servis Yaşam Döngüsü** | `TicketStatusWorkflow` durum makinesi akışı | [03a_activity_lifecycle.png](images/diagrams/03a_activity_lifecycle.png) |
+| **UML Aktivite — Stok & İptal İadesi** | Atomik parça düşümü, çıkarma ve iptal iadesi | [03b_activity_stock_cancel.png](images/diagrams/03b_activity_stock_cancel.png) |
+| **UML Kullanım Senaryosu** | Aktörler, `<<include>>` ve `<<extend>>` ilişkileri | [04_use_case.png](images/diagrams/04_use_case.png) |
+| **UML Sıralama — AI Öneri** | `GeminiAiService` ve `OfflineAiFallbackService` akışı | [05a_sequence_ai_recommend.png](images/diagrams/05a_sequence_ai_recommend.png) |
+| **UML Sıralama — Sistem Kaydetme** | Stok yükleme, uyumluluk kontrolü ve `SaveBuildAsync` | [05b_sequence_build_save.png](images/diagrams/05b_sequence_build_save.png) |
+| **UML İletişim (Etkileşim)** | AI arıza ön teşhisi ve `DiagnosisNotes` güncelleme | [06_interaction_diagram.png](images/diagrams/06_interaction_diagram.png) |
+| **Veritabanı ER Diyagramı** | PostgreSQL tabloları, TPH sütunları ve ilişkiler | [07_er_diagram.png](images/diagrams/07_er_diagram.png) |
 
 ---
 
@@ -202,11 +201,7 @@ dotnet test
 
 ## Dokümantasyon & Çıktılar
 
-- **Akademik Proje Raporu (Markdown):** [docs/RAPOR.md](docs/RAPOR.md)
-- **Akademik Proje Raporu (Word / A4):** [docs/PcBuilder_Rapor.docx](docs/PcBuilder_Rapor.docx)
-- **Örnek A4 Servis Kabul / Teslim Fişi (PDF):** [docs/Ornek_Servis_Fisi.pdf](docs/Ornek_Servis_Fisi.pdf)
-- **Örnek Parça Stok Envanteri (PDF):** [docs/Ornek_Parca_Stok_Listesi.pdf](docs/Ornek_Parca_Stok_Listesi.pdf)
-- **Örnek Parça Stok Envanteri (Excel):** [docs/Ornek_Parca_Stok_Listesi.xlsx](docs/Ornek_Parca_Stok_Listesi.xlsx)
+Proje raporu (`PcBuilder_Rapor.pdf`) ve örnek PDF/Excel çıktıları akademik teslim paketinde sunulmaktadır.
 
 ---
 

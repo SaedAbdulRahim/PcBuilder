@@ -27,6 +27,10 @@ public partial class MainForm : FluentDesignForm
     public MainForm()
     {
         InitializeComponent();
+        if (UiThemeHelper.AppIcon is not null)
+        {
+            Icon = UiThemeHelper.AppIcon;
+        }
         ApplySidebarIconsAndTypography();
         WireShellEvents();
     }
