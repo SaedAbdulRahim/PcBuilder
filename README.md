@@ -7,7 +7,7 @@
 [![Gemini API](https://img.shields.io/badge/Google%20Gemini-gemini--3.5--flash--lite-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
 [![Tests: 31 Passed](https://img.shields.io/badge/Tests-31%20Passed%20(xUnit)-22C55E)](PcBuilder.Tests/)
 
-**PcBuilder**, bilgisayar teknik servis işletmelerinin cihaz kabul, arıza tespiti, durum iş akışı, atomik yedek parça stok düşümü ve A4 servis fişi raporlama süreçlerini; **Strategy Pattern** tabanlı canlı donanım uyumluluk motoru ve **Google Gemini API** destekli özel PC sistem toplama sihirbazı ile tek bir kurumsal masaüstü uygulamasında birleştiren otomasyon yazılımıdır.
+**PcBuilder**, bilgisayar teknik servis işletmelerinin cihaz kabul, arıza tespiti, durum iş akışı, atomik yedek parça stok düşümü ve servis fişi raporlama süreçlerini; **Strategy Pattern** tabanlı canlı donanım uyumluluk motoru ve **Google Gemini API** destekli özel PC sistem toplama sihirbazı ile tek bir kurumsal masaüstü uygulamasında birleştiren otomasyon yazılımıdır.
 
 > **Akademik Bilgi:** Fırat Üniversitesi, Teknoloji Fakültesi, Yazılım Mühendisliği Bölümü — **YMH219 Nesne Tabanlı Programlama** Dersi Proje Uygulaması  
 > **Geliştiren:** `260541332` Saed ABDUL RAHIM — **Aralık 2026**  
